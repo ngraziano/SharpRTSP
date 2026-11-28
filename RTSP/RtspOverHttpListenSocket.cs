@@ -219,22 +219,21 @@ public class RtspOverHttpListenSocket : IRtspListenSocket
     /// Manual read stream for a full line,
     /// </summary>
     /// <param name="stream">The stream to read</param>
-    /// <param name="cancellationToken">the cancelation token</param>
+    /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>A line (without /r and /n)</returns>
     /// <exception cref="InvalidDataException">Raise when data is too large</exception>
     /// <remarks>
-    /// Exist because streamreader read too much data in the buffer
+    /// Exist because streamReader read too much data in the buffer
     /// So slowly read one by one
     /// </remarks>
     private static async Task<string> ReadOneLine(Stream stream, CancellationToken cancellationToken)
     {
-        // 
-        // So slowly read one by one
+        // Slowly read one by one
         // 2048 is arbitrary, if a line of the http request is greater than 2048 
-        // the client is doing something stange.
+        // the client is doing something strange.
         byte[] buffer = ArrayPool<byte>.Shared.Rent(2048);
-
-        for (int i = 0; i < buffer.Length; i++)
+        const int maxLength = 2048;
+        for (int i = 0, length = 0 ; i < buffer.Length && length < maxLength; i++, length++)
         {
             int n = await stream.ReadAsync(buffer.AsMemory(i, 1), cancellationToken).ConfigureAwait(false);
             if (n != 1 || buffer[i] == '\n')
