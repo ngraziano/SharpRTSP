@@ -1,4 +1,5 @@
-﻿using System.Buffers;
+﻿using System;
+using System.Buffers;
 
 namespace Rtsp.Rtp
 {
@@ -6,7 +7,12 @@ namespace Rtsp.Rtp
     // It has methods to process the RTP Payload
     public class G711Payload : RawPayload
     {
-        public G711Payload(MemoryPool<byte>? memoryPool = null) : base(memoryPool)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public G711Payload(MemoryPool<byte>? memoryPool) : base(memoryPool)
+        {
+        }
+
+        public G711Payload()
         {
         }
     }

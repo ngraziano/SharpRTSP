@@ -13,9 +13,14 @@ namespace Rtsp.Rtp
         // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
         private readonly MemoryPool<byte>? _memoryPool;
 
-        public AMRPayload(MemoryPool<byte>? memoryPool = null)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public AMRPayload(MemoryPool<byte>? memoryPool)
         {
             _memoryPool = memoryPool;
+        }
+
+        public AMRPayload()
+        {
         }
 
         public RawMediaFrame ProcessPacket(RtpPacket packet)

@@ -27,11 +27,16 @@ namespace Rtsp.Rtp
         private readonly MemoryPool<byte>? _memoryPool;
         private DateTime _timestamp;
 
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public AV1Payload(ILogger<AV1Payload>? logger, MemoryPool<byte>? memoryPool) : this(logger)
+        {
+            _memoryPool = memoryPool;
+        }
+
         // Constructor
-        public AV1Payload(ILogger<AV1Payload>? logger = null, MemoryPool<byte>? memoryPool = null)
+        public AV1Payload(ILogger<AV1Payload>? logger = null)
         {
             _logger = logger as ILogger ?? NullLogger.Instance;
-            _memoryPool = memoryPool;
         }
 
         private void ProcessRTPFrame(ReadOnlySpan<byte> payload)
