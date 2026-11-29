@@ -16,9 +16,14 @@ namespace Rtsp.Rtp
         private readonly List<IMemoryOwner<byte>> _owners = [];
         private readonly List<byte[]> _arrays = [];
 
-        public G711_1Payload(MemoryPool<byte>? memoryPool = null)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public G711_1Payload(MemoryPool<byte>? memoryPool)
         {
             _memoryPool = memoryPool;
+        }
+
+        public G711_1Payload()
+        {
         }
 
         public RawMediaFrame ProcessPacket(RtpPacket packet)

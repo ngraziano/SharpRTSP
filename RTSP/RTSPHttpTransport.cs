@@ -41,46 +41,53 @@ public class RtspHttpTransport : IRtspTransport, IDisposable
             _inStream.Write(requestByte);
 
             byte[] buffer = ArrayPool<byte>.Shared.Rent(MaxResponseHeadersSize);
-            int read = ReadUntilEndOfHeaders(_inStream, buffer, MaxResponseHeadersSize);
-
-            using MemoryStream ms = new(buffer, 0, read);
-            using StreamReader streamReader = new(ms, Encoding.ASCII);
-
-            // Parse first HTTP response line
-            string? responseLine = streamReader.ReadLine();
-            if (string.IsNullOrEmpty(responseLine))
+            try
             {
-                throw new HttpBadResponseException("Empty response");
-            }
+                int read = ReadUntilEndOfHeaders(_inStream, buffer, MaxResponseHeadersSize);
 
-            string[] tokens = responseLine.Split(' ', 3);
-            if (tokens.Length != 3)
+                using MemoryStream ms = new(buffer, 0, read);
+                using StreamReader streamReader = new(ms, Encoding.ASCII);
+
+                // Parse first HTTP response line
+                string? responseLine = streamReader.ReadLine();
+                if (string.IsNullOrEmpty(responseLine))
+                {
+                    throw new HttpBadResponseException("Empty response");
+                }
+
+                string[] tokens = responseLine.Split(' ', 3);
+                if (tokens.Length != 3)
+                {
+                    throw new HttpRequestException("Invalid first response line");
+                }
+
+                HttpStatusCode statusCode =
+                    (HttpStatusCode)int.Parse(tokens[1], NumberStyles.Integer, NumberFormatInfo.InvariantInfo);
+                switch (statusCode)
+                {
+                    case HttpStatusCode.OK:
+                        return true;
+                    case HttpStatusCode.Unauthorized when !_parent._credentials.IsEmpty() &&
+                                                          _parent._authentication is null:
+                    {
+                        NameValueCollection headers = HeadersParser.ParseHeaders(streamReader);
+                        string? authenticateHeader = headers.Get(RtspHeaderNames.WWWAuthenticate);
+
+                        if (string.IsNullOrEmpty(authenticateHeader))
+                            throw new HttpBadResponseCodeException(statusCode);
+
+                        _parent._authentication = Authentication.Create(_parent._credentials, authenticateHeader);
+
+                        return false;
+                    }
+                    default:
+                        throw new HttpBadResponseCodeException(statusCode);
+                }
+            }
+            finally
             {
-                throw new HttpRequestException("Invalid first response line");
+                ArrayPool<byte>.Shared.Return(buffer);
             }
-
-            HttpStatusCode statusCode =
-                (HttpStatusCode)int.Parse(tokens[1], NumberStyles.Integer, NumberFormatInfo.InvariantInfo);
-            if (statusCode == HttpStatusCode.OK)
-            {
-                return true;
-            }
-
-            if (statusCode == HttpStatusCode.Unauthorized && !_parent._credentials.IsEmpty() &&
-                _parent._authentication is null)
-            {
-                NameValueCollection headers = HeadersParser.ParseHeaders(streamReader);
-                string? authenticateHeader = headers.Get(RtspHeaderNames.WWWAuthenticate);
-
-                if (string.IsNullOrEmpty(authenticateHeader))
-                    throw new HttpBadResponseCodeException(statusCode);
-
-                _parent._authentication = Authentication.Create(_parent._credentials, authenticateHeader);
-
-                return false;
-            }
-
-            throw new HttpBadResponseCodeException(statusCode);
         }
 
         public override bool CanRead => _inStream.CanRead;

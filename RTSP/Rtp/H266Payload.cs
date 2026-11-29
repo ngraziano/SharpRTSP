@@ -34,13 +34,18 @@ namespace Rtsp.Rtp
 
         private DateTime _timestamp;
 
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public H266Payload(bool hasDonl, ILogger<H266Payload>? logger, MemoryPool<byte>? memoryPool) : this(hasDonl, logger)
+        {
+            _memoryPool = memoryPool;
+        }
+
         // Constructor
-        public H266Payload(bool hasDonl, ILogger<H266Payload>? logger = null, MemoryPool<byte>? memoryPool = null)
+        public H266Payload(bool hasDonl, ILogger<H266Payload>? logger = null)
         {
             this.hasDonl = hasDonl;
 
             _logger = logger as ILogger ?? NullLogger.Instance;
-            _memoryPool = memoryPool;
         }
 
         /// <summary>

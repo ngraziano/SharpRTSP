@@ -44,9 +44,14 @@ namespace Rtsp.Rtp
 
         private DateTime? _timestamp = null;
 
-        public JPEGPayload(MemoryPool<byte>? memoryPool = null)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public JPEGPayload(MemoryPool<byte>? memoryPool)
         {
             _memoryPool = memoryPool;
+        }
+
+        public JPEGPayload()
+        {
         }
 
         public RawMediaFrame ProcessPacket(RtpPacket packet)

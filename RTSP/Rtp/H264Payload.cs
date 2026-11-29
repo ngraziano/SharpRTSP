@@ -30,10 +30,15 @@ namespace Rtsp.Rtp
 
         private DateTime _timestamp;
 
-        public H264Payload(ILogger<H264Payload>? logger = null, MemoryPool<byte>? memoryPool = null)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public H264Payload(ILogger<H264Payload>? logger, MemoryPool<byte>? memoryPool) : this(logger)
+        {
+            _memoryPool = memoryPool;
+        }
+
+        public H264Payload(ILogger<H264Payload>? logger = null)
         {
             _logger = logger as ILogger ?? NullLogger.Instance;
-            _memoryPool = memoryPool;
         }
 
         // Process a RTP Packet.

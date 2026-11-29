@@ -35,13 +35,18 @@ namespace Rtsp.Rtp
 
         private DateTime _timestamp;
 
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public H265Payload(bool hasDonl, ILogger<H265Payload>? logger, MemoryPool<byte>? memoryPool) : this(hasDonl, logger)
+        {
+            _memoryPool = memoryPool;
+        }
+
         // Constructor
-        public H265Payload(bool hasDonl, ILogger<H265Payload>? logger = null, MemoryPool<byte>? memoryPool = null)
+        public H265Payload(bool hasDonl, ILogger<H265Payload>? logger = null)
         {
             this.hasDonl = hasDonl;
 
             _logger = logger as ILogger ?? NullLogger.Instance;
-            _memoryPool = memoryPool;
         }
 
         /// <summary>

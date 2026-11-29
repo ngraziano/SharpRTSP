@@ -73,13 +73,17 @@ namespace Rtsp.Rtp
         public int SamplingFrequency { get; set; } = 0;
         public int ChannelConfiguration { get; set; } = 0;
 
-        // Constructor
-        public AACPayload(string configString, MemoryPool<byte>? memoryPool = null)
+        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
+        public AACPayload(string configString, MemoryPool<byte>? memoryPool) : this(configString)
         {
             _memoryPool = memoryPool;
+        }
 
-            /* 
-            Format of config string  
+        // Constructor
+        public AACPayload(string configString)
+        {
+            /*
+            Format of config string
             https://wiki.multimedia.cx/index.php/MPEG-4_Audio#Audio_Specific_Config
             5 bits: object type
                 if (object type == 31)
@@ -102,6 +106,7 @@ namespace Rtsp.Rtp
             {
                 ObjectType = bs.Read(6) + 32;
             }
+
             // Read 4 bits
             FrequencyIndex = bs.Read(4);
 
@@ -164,7 +169,8 @@ namespace Rtsp.Rtp
                 }
             }
 
-            var frame = RawMediaFrame.Rent(audioData, owners, _arrays, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
+            var frame = RawMediaFrame.Rent(audioData, owners, _arrays, packet.Timestamp,
+                RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
             audioData.Clear();
             owners.Clear();
             _arrays.Clear();
