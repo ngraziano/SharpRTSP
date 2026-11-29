@@ -244,7 +244,7 @@ public partial class RtspListener : IDisposable
     /// Sends the message.
     /// </summary>
     /// <param name="message">A message.</param>
-    /// <returns><see cref="true"/> if it is Ok, otherwise <see cref="false"/></returns>
+    /// <returns><see langword="true"/> if it is Ok, otherwise <see langword="false"/></returns>
     public bool SendMessage(RtspMessage message)
     {
         if (message == null)
@@ -263,12 +263,12 @@ public partial class RtspListener : IDisposable
             }
             catch (SocketException)
             {
-                // on a pas put se connecter on dit au manager de plus compter sur nous
+                // we fail to connect return false to indicate that the listener is no more available 
                 return false;
             }
         }
 
-        // if it it a request  we store the original message
+        // if it is a request  we store the original message
         // and we renumber it.
         if (message is RtspRequest originalMessage)
         {
@@ -318,8 +318,6 @@ public partial class RtspListener : IDisposable
             Start();
     }
 
-    private readonly List<byte> readOneMessageBuffer = [with(256)];
-
     private enum ReadingMessage
     {
         NotEnoughtData,
@@ -348,7 +346,9 @@ public partial class RtspListener : IDisposable
         return currentMessage;
     }
 
-    // one read of the pipe: true of the message complete, or of the pipe
+    /// <summary>
+    /// one read of the pipe: true of the message complete, or false otherwise
+    /// </summary>
     private bool TryReadMessage(PipeReader reader, ReadResult result, ref RtspChunk? currentMessage)
     {
         var buffer = result.Buffer;
@@ -456,159 +456,6 @@ public partial class RtspListener : IDisposable
 
         buffer = buffer.Slice(startOfNextLinePos);
         return messageIsFinished ? ReadingMessage.MessageFinish : ReadingMessage.PartialMessage;
-    }
-
-    /// <summary>
-    /// Reads one message.
-    /// </summary>
-    /// <param name="commandStream">The Rtsp stream.</param>
-    /// <returns>Message read</returns>
-    [Obsolete("Use the PipeReader version instead.This version will be suppress soon.")]
-    public async ValueTask<RtspChunk?> ReadOneMessageAsync(Stream commandStream, CancellationToken token)
-    {
-        if (commandStream == null)
-            throw new ArgumentNullException(nameof(commandStream));
-        Contract.EndContractBlock();
-
-        ReadingState currentReadingState = ReadingState.NewCommand;
-        // current decode message , create a fake new to permit compile.
-        RtspChunk? currentMessage = null;
-
-        int size = 0;
-        int byteReaden = 0;
-        readOneMessageBuffer.Clear();
-        string oneLine = string.Empty;
-        while (currentReadingState != ReadingState.End)
-        {
-            // if the system is not reading binary data.
-            if (currentReadingState != ReadingState.Data && currentReadingState != ReadingState.MoreInterleavedData)
-            {
-                oneLine = string.Empty;
-                bool needMoreChar = true;
-                // I do not know to make readline blocking
-                while (needMoreChar)
-                {
-                    int currentByte = commandStream.ReadByte();
-
-                    switch (currentByte)
-                    {
-                        case -1:
-                            // the read is blocking, so if we got -1 it is because the client close;
-                            currentReadingState = ReadingState.End;
-                            needMoreChar = false;
-                            break;
-                        case '\n':
-                            oneLine = Encoding.UTF8.GetString([.. readOneMessageBuffer]);
-                            readOneMessageBuffer.Clear();
-                            needMoreChar = false;
-                            break;
-                        case '\r':
-                            // simply ignore this
-                            break;
-                        // if first caracter of packet is $ it is an interleaved data packet
-                        case '$' when currentReadingState == ReadingState.NewCommand && readOneMessageBuffer.Count == 0:
-                            currentReadingState = ReadingState.InterleavedData;
-                            needMoreChar = false;
-                            break;
-                        default:
-                            readOneMessageBuffer.Add((byte)currentByte);
-                            break;
-                    }
-                }
-            }
-
-            switch (currentReadingState)
-            {
-                case ReadingState.NewCommand:
-                    currentMessage = RtspMessage.GetRtspMessage(oneLine);
-                    currentReadingState = ReadingState.Headers;
-                    break;
-                case ReadingState.Headers:
-                    string line = oneLine;
-                    if (string.IsNullOrEmpty(line))
-                    {
-                        currentReadingState = ReadingState.Data;
-                        ((RtspMessage)currentMessage!).InitialiseDataFromContentLength();
-                    }
-                    else
-                    {
-                        ((RtspMessage)currentMessage!).AddHeader(line);
-                    }
-
-                    break;
-                case ReadingState.Data when currentMessage is not null:
-                    if (!currentMessage.Data.IsEmpty)
-                    {
-                        // Read the remaning data
-                        int byteCount = await commandStream.ReadAsync(currentMessage.Data[byteReaden..], token)
-                            .ConfigureAwait(false);
-                        if (byteCount <= 0)
-                        {
-                            currentReadingState = ReadingState.End;
-                            break;
-                        }
-
-                        byteReaden += byteCount;
-                        LogByteReaden(byteReaden);
-                    }
-
-                    // if we haven't read all go there again else go to end. 
-                    if (byteReaden >= currentMessage.Data.Length)
-                        currentReadingState = ReadingState.End;
-                    break;
-                case ReadingState.InterleavedData:
-                    int channelByte = commandStream.ReadByte();
-                    if (channelByte == -1)
-                    {
-                        currentReadingState = ReadingState.End;
-                        break;
-                    }
-
-                    int sizeByte1 = commandStream.ReadByte();
-                    if (sizeByte1 == -1)
-                    {
-                        currentReadingState = ReadingState.End;
-                        break;
-                    }
-
-                    int sizeByte2 = commandStream.ReadByte();
-                    if (sizeByte2 == -1)
-                    {
-                        currentReadingState = ReadingState.End;
-                        break;
-                    }
-
-                    size = (sizeByte1 << 8) + sizeByte2;
-
-                    currentMessage = NewData(size);
-                    ((RtspData)currentMessage).Channel = channelByte;
-                    currentReadingState = ReadingState.MoreInterleavedData;
-                    break;
-                case ReadingState.MoreInterleavedData when currentMessage is not null:
-                    // apparently non blocking
-                {
-                    int byteCount = await commandStream.ReadAsync(currentMessage.Data[byteReaden..], token)
-                        .ConfigureAwait(false);
-                    if (byteCount <= 0)
-                    {
-                        currentReadingState = ReadingState.End;
-                        break;
-                    }
-
-                    byteReaden += byteCount;
-                    if (byteReaden < size)
-                        currentReadingState = ReadingState.MoreInterleavedData;
-                    else
-                        currentReadingState = ReadingState.End;
-                    break;
-                }
-                default:
-                    break;
-            }
-        }
-
-        currentMessage?.SourcePort = this;
-        return currentMessage;
     }
 
     public Task SendDataAsync(RtspData data) => SendDataAsync(data.Channel, data.Data);
