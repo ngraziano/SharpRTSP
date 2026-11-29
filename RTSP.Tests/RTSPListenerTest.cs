@@ -138,6 +138,99 @@ namespace Rtsp.Tests
             }
         }
 
+        private static int CSeqOf(RtspChunk chunk) => ((RtspMessage)chunk).CSeq;
+
+        private static InOutStream TwoRequests() => new()
+        {
+            In = new MemoryStream(Encoding.UTF8.GetBytes(
+                "OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n" +
+                "OPTIONS * RTSP/1.0\r\nCSeq: 2\r\n\r\n")),
+            Out = new MemoryStream(),
+        };
+
+        [Test]
+        public async Task AnAsyncHandlerIsGivenEachRequestInOrderAfterTheEvent()
+        {
+            _mockTransport.GetStream().Returns(TwoRequests());
+
+            var handled = new List<int>();
+            using var testedListener = new RtspListener(_mockTransport);
+            testedListener.MessageReceived += MessageReceived;
+            testedListener.MessageReceivedAsync = (listener, e) =>
+            {
+                lock (_lock)
+                {
+                    // the event has already seen this one
+                    Assert.That(_receivedMessage, Does.Contain(e.Message));
+                    handled.Add(CSeqOf(e.Message));
+                }
+                Assert.That(listener, Is.SameAs(testedListener));
+                return default;
+            };
+
+            testedListener.Start();
+            await WaitNMessageOrTimeout(2, 1000);
+            testedListener.Stop();
+
+            lock (_lock)
+            {
+                Assert.That(handled, Is.EqualTo(new[] { 1, 2 }));
+            }
+        }
+
+        [Test]
+        public async Task TheNextMessageIsNotReadUntilTheAsyncHandlerHasFinished()
+        {
+            _mockTransport.GetStream().Returns(TwoRequests());
+
+            var firstHeld = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var testedListener = new RtspListener(_mockTransport);
+            testedListener.MessageReceived += MessageReceived;
+            testedListener.MessageReceivedAsync = (_, e) =>
+                CSeqOf(e.Message) == 1 ? new ValueTask(firstHeld.Task) : default;
+
+            testedListener.Start();
+            await WaitNMessageOrTimeout(2, 300);
+
+            lock (_lock)
+            {
+                // the second request was already there to be read, and was not
+                Assert.That(_receivedMessage.Select(CSeqOf), Is.EqualTo(new[] { 1 }));
+            }
+
+            firstHeld.SetResult(true);
+            await WaitNMessageOrTimeout(2, 1000);
+            testedListener.Stop();
+
+            lock (_lock)
+            {
+                Assert.That(_receivedMessage.Select(CSeqOf), Is.EqualTo(new[] { 1, 2 }));
+            }
+        }
+
+        [Test]
+        public async Task AnAsyncHandlerThatFailsEndsTheConnection()
+        {
+            _mockTransport.GetStream().Returns(TwoRequests());
+
+            using var testedListener = new RtspListener(_mockTransport);
+            testedListener.MessageReceived += MessageReceived;
+            testedListener.MessageReceivedAsync = async (_, _) =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("handler failed");
+            };
+
+            testedListener.Start();
+            await WaitNMessageOrTimeout(2, 300);
+
+            _mockTransport.Received().Close();
+            lock (_lock)
+            {
+                Assert.That(_receivedMessage.Select(CSeqOf), Is.EqualTo(new[] { 1 }));
+            }
+        }
+
         [Test]
         public async Task ReceivePlayMessage()
         {

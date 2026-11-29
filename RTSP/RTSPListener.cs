@@ -107,10 +107,15 @@ public partial class RtspListener : IDisposable
     /// </summary>
     public bool AutoReconnect { get; set; }
 
-    /// <summary>
-    /// Occurs when message is received.
-    /// </summary>
-    public event EventHandler<RtspChunkEventArgs>? MessageReceived;
+        /// <summary>
+        /// Occurs when message is received.
+        /// </summary>
+        /// <remarks>
+        /// Raised for every request and response, whether or not <see cref="MessageReceivedAsync"/> is set, and before it.
+        /// With no <see cref="MessageReceivedAsync"/>, this is the only handler and the listener behaves exactly as it
+        /// always has.
+        /// </remarks>
+        public event EventHandler<RtspChunkEventArgs>? MessageReceived;
 
     /// <summary>
     /// Raises the <see cref="E:MessageReceived"/> event.
@@ -119,6 +124,36 @@ public partial class RtspListener : IDisposable
     protected void OnMessageReceived(RtspChunkEventArgs e)
     {
         MessageReceived?.Invoke(this, e);
+    }
+    /// <summary>
+    /// Handles each request and response received, after <see cref="MessageReceived"/>. The listener waits for the
+    /// returned task before it reads the next message from the connection.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For a handler that has to wait before it can answer - a server holding a failed authentication back, say - without
+    /// blocking a thread while it does. <see cref="MessageReceived"/> runs on the thread pool, so a handler that sleeps
+    /// there holds a pool thread for as long as it sleeps, and enough of them held at once starve every other connection
+    /// of the threads their requests are handled on.
+    /// </para>
+    /// <para>
+    /// The connection's messages are still handled one at a time, in the order they arrived: the next one is not read
+    /// until the task completes. Data messages are not passed here, only to <see cref="DataReceived"/>. A task that fails
+    /// ends the connection, as an exception from <see cref="MessageReceived"/> does.
+    /// </para>
+    /// </remarks>
+    public Func<RtspListener, RtspChunkEventArgs, ValueTask>? MessageReceivedAsync { get; set; }
+
+    /// <summary>
+    /// Raises <see cref="MessageReceived"/>, then waits for <see cref="MessageReceivedAsync"/>.
+    /// </summary>
+    /// <param name="e">The <see cref="Rtsp.RtspChunkEventArgs"/> instance containing the event data.</param>
+    protected ValueTask OnMessageReceivedAsync(RtspChunkEventArgs e)
+    {
+        OnMessageReceived(e);
+
+        var handler = MessageReceivedAsync;
+        return handler is null ? default : handler(this, e);
     }
 
     /// <summary>
@@ -189,11 +224,11 @@ public partial class RtspListener : IDisposable
                             _logger.LogWarning("Receive response not asked {cseq}", response.CSeq);
                         }
 
-                        OnMessageReceived(new RtspChunkEventArgs(response));
+                        await OnMessageReceivedAsync(new RtspChunkEventArgs(response)).ConfigureAwait(false);
                         break;
 
                     case RtspRequest:
-                        OnMessageReceived(new RtspChunkEventArgs(currentMessage));
+                        await OnMessageReceivedAsync(new RtspChunkEventArgs(currentMessage)).ConfigureAwait(false);
                         break;
                     case RtspData:
                         _dataEventArgs ??= new RtspChunkEventArgs(currentMessage);
