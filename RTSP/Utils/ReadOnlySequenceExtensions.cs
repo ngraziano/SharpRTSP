@@ -1,4 +1,6 @@
-﻿namespace Rtsp.Utils;
+﻿using System.IO;
+
+namespace Rtsp.Utils;
 
 using System;
 using System.Buffers;
@@ -11,9 +13,11 @@ public static class ReadOnlySequenceExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public (SequencePosition endOfLinePos, SequencePosition startOfLinePos)? FindEndOfLine()
         {
+            const int maxLineLength = 1024 * 1024;
             const byte lf = (byte)'\n';
             var crlf = "\r\n"u8;
 
+            var totalAnalysedLength = 0;
             var startOfSegment = buffer.Start;
             var position = startOfSegment;
             var findPos = buffer.Start;
@@ -50,6 +54,8 @@ public static class ReadOnlySequenceExtensions
                 }
 
                 startOfSegment = position;
+                totalAnalysedLength += segment.Length;
+                if (totalAnalysedLength > maxLineLength) throw new InvalidDataException("Line too long.");
             }
             return default;
         }

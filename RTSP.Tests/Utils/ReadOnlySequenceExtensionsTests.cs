@@ -1,7 +1,7 @@
 ﻿using NUnit.Framework;
 using System;
 using System.Buffers;
-using System.Linq;
+using System.IO;
 
 namespace Rtsp.Utils.Tests
 {
@@ -25,7 +25,7 @@ namespace Rtsp.Utils.Tests
                 return segment;
             }
         }
-
+        
         internal static ReadOnlySequence<byte> CreateSequence(params byte[][] buffers)
         {
             var firstSegment = new TestSegment(buffers[0]);
@@ -37,6 +37,16 @@ namespace Rtsp.Utils.Tests
             return new ReadOnlySequence<byte>(firstSegment, 0, lastSegment, lastSegment.Memory.Length);
         }
 
+        private static ReadOnlySequence<byte> CreateRepeatingSequence(byte[] buffer, int numberOfRepeat)
+        {
+            var firstSegment = new TestSegment(buffer);
+            var lastSegment = firstSegment;
+            for (var i = 1; i < numberOfRepeat; i++)
+            {
+                lastSegment = lastSegment.Append(buffer);
+            }
+            return new ReadOnlySequence<byte>(firstSegment, 0, lastSegment, lastSegment.Memory.Length);
+        }
 
         [Test()]
         public void FindEndOfLineTestSimple()
@@ -167,6 +177,13 @@ namespace Rtsp.Utils.Tests
             var sequence = CreateSequence("azererze"u8.ToArray(), "sdf\r"u8.ToArray());
             var result = sequence.FindEndOfLine();
             Assert.That(result, Is.Null);
+        }
+        
+        [Test()]
+        public void ExceciveLengthForSearchOfEndOfLine()
+        {
+            var sequence = CreateRepeatingSequence([.. "azererzefd"u8], 1024*1024);
+            Assert.Throws<InvalidDataException>(()=> sequence.FindEndOfLine());
         }
     }
 }
