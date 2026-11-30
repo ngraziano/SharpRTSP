@@ -171,7 +171,7 @@ public class RtspHttpServerTransport : IRtspTransport, IDisposable
                 var sourceBuffer = sourceReadResult.Buffer;
 
                 var roundLength = (int)(sourceBuffer.Length / 4 * 4);
-                // ask a buffer too big but it allow to use it as temporary buffer
+                // ask a buffer too big, but it allows to use it as temporary buffer
                 var decodedBuffer = pipeDest.GetSpan((int)sourceBuffer.Length);
                 sourceBuffer.CopyTo(decodedBuffer);
                 var decodeResult = Base64.DecodeFromUtf8InPlace(decodedBuffer[..roundLength], out int written);
@@ -179,7 +179,7 @@ public class RtspHttpServerTransport : IRtspTransport, IDisposable
                 {
                     pipeDest.Advance(written);
                     var sourcePosition = sourceBuffer.GetPosition(roundLength);
-                    pipeSource.AdvanceTo(sourcePosition, sourcePosition);
+                    pipeSource.AdvanceTo(sourcePosition, sourceBuffer.End);
                     FlushResult flushResult = await pipeDest.FlushAsync(token).ConfigureAwait(false);
                     if (flushResult.IsCompleted)
                     {
