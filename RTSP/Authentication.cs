@@ -24,6 +24,88 @@ namespace Rtsp
             authenticateHeader = authenticateHeader ??
                                  throw new ArgumentNullException(nameof(authenticateHeader));
 
+            // A server may offer several challenges; use the strongest we can build (Digest before Basic)
+            Authentication? basic = null;
+            ArgumentException? firstError = null;
+            foreach (string challenge in SplitChallenges(authenticateHeader))
+            {
+                try
+                {
+                    Authentication? authentication = CreateFromChallenge(credential, challenge);
+                    if (authentication is AuthenticationDigest)
+                    {
+                        return authentication;
+                    }
+
+                    basic ??= authentication;
+                }
+                catch (ArgumentException ex)
+                {
+                    firstError ??= ex;
+                }
+            }
+
+            if (basic is not null)
+            {
+                return basic;
+            }
+
+            throw firstError ?? new ArgumentOutOfRangeException(nameof(authenticateHeader),
+                $"Invalid authenticate header: {authenticateHeader}");
+        }
+
+        // Splits a comma-joined field value into challenges; commas inside quotes do not split
+        private static List<string> SplitChallenges(string header)
+        {
+            List<string> parts = [];
+            int start = 0;
+            bool inQuotes = false;
+            for (int i = 0; i < header.Length; i++)
+            {
+                if (header[i] == '"')
+                {
+                    inQuotes = !inQuotes;
+                }
+                else if (header[i] == ',' && !inQuotes)
+                {
+                    parts.Add(header.Substring(start, i - start));
+                    start = i + 1;
+                }
+            }
+
+            parts.Add(header.Substring(start));
+
+            List<string> challenges = [];
+            foreach (string raw in parts)
+            {
+                string part = raw.Trim();
+                if (part.Length == 0)
+                {
+                    continue;
+                }
+
+                // "Scheme param=..." starts a challenge, "name=value" continues the previous one
+                int space = part.IndexOf(' ');
+                int equals = part.IndexOf('=');
+                bool startsChallenge = challenges.Count == 0 || equals == -1 || (space != -1 && space < equals);
+                if (startsChallenge)
+                {
+                    challenges.Add(part);
+                }
+                else
+                {
+                    challenges[challenges.Count - 1] += ", " + part;
+                }
+            }
+
+            return challenges;
+        }
+
+        private static Authentication? CreateFromChallenge(NetworkCredential credential, string authenticateHeader)
+        {
+            authenticateHeader = authenticateHeader ??
+                                 throw new ArgumentNullException(nameof(authenticateHeader));
+
             if (authenticateHeader.StartsWith("Basic", StringComparison.OrdinalIgnoreCase))
             {
                 int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
@@ -69,8 +151,7 @@ namespace Rtsp
                 }
             }
 
-            throw new ArgumentOutOfRangeException(nameof(authenticateHeader),
-                $"Invalid authenticate header: {authenticateHeader}");
+            return null;
         }
 
         private static Dictionary<string, string> ParseParameters(string parameters)

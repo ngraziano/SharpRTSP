@@ -115,13 +115,26 @@ public partial class RtspMessage : RtspChunk
         string[] elements = line.Split(':', 2);
         if (elements.Length == 2)
         {
-            Headers[elements[0].Trim()] = elements[1].TrimStart();
+            string name = elements[0].Trim();
+            string value = elements[1].TrimStart();
+
+            // Repeated challenges are one comma-joined field value (RFC 9110); do not drop earlier ones
+            if (IsChallengeHeader(name) && Headers.TryGetValue(name, out string? existing) && !string.IsNullOrEmpty(existing))
+            {
+                value = existing + ", " + value;
+            }
+
+            Headers[name] = value;
         }
         else
         {
             // _logger.Warn(CultureInfo.InvariantCulture, "Invalid Header received : -{0}-", line);
         }
     }
+
+    private static bool IsChallengeHeader(string name) =>
+        name.Equals(RtspHeaderNames.WWWAuthenticate, StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Proxy-Authenticate", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets or sets the command sequence number.
