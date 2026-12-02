@@ -23,7 +23,8 @@ public partial class RtspMessage : RtspChunk
     [GeneratedRegex(@"^RTSP/\d\.\d", RegexOptions.None, 10)]
     private static partial Regex RtspVersionTest { get; }
 #else
-    private static Regex RtspVersionTest { get; } = new(@"^RTSP/\d\.\d", RegexOptions.Compiled, TimeSpan.FromMilliseconds(10));
+    private static Regex RtspVersionTest { get; } =
+        new(@"^RTSP/\d\.\d", RegexOptions.Compiled, TimeSpan.FromMilliseconds(10));
 #endif
 
 
@@ -39,29 +40,18 @@ public partial class RtspMessage : RtspChunk
             return new RtspMessage();
 
         var requestParts = aRequestLine.Split(' ', 3);
-        RtspMessage returnValue;
-        if (requestParts.Length == 3)
+
+        // A request is : Method SP Request-URI SP RTSP-Version
+        // A response is : RTSP-Version SP Status-Code SP Reason-Phrase
+        // RTSP-Version = "RTSP" "/" 1*DIGIT "." 1*DIGIT
+        var returnValue = requestParts switch
         {
-            // A request is : Method SP Request-URI SP RTSP-Version
-            // A response is : RTSP-Version SP Status-Code SP Reason-Phrase
-            // RTSP-Version = "RTSP" "/" 1*DIGIT "." 1*DIGIT
-            if (RtspVersionTest.IsMatch(requestParts[2]))
-            {
-                returnValue = RtspRequest.GetRtspRequest(requestParts);
-            }
-            else if (RtspVersionTest.IsMatch(requestParts[0]))
-            {
-                returnValue = new RtspResponse();
-            }
-            else
-            {
-                returnValue = new RtspMessage();
-            }
-        }
-        else
-        {
-            returnValue = new RtspMessage();
-        }
+            [_, _, var rtspVersion] when RtspVersionTest.IsMatch(rtspVersion) => RtspRequest.GetRtspRequest(
+                requestParts),
+            [var rtspVersion, _, _] when RtspVersionTest.IsMatch(rtspVersion) => new RtspResponse(),
+            _ => new RtspMessage(),
+        };
+
 
         returnValue.Command = aRequestLine;
         return returnValue;
@@ -106,35 +96,32 @@ public partial class RtspMessage : RtspChunk
     /// <exception cref="ArgumentNullException"><paramref name="line"/> is null</exception>
     public void AddHeader(string line)
     {
-        if (line is null)
-        {
-            throw new ArgumentNullException(nameof(line));
-        }
+        ArgumentNullException.ThrowIfNull(line);
 
-        //spliter
         string[] elements = line.Split(':', 2);
-        if (elements.Length == 2)
-        {
-            string name = elements[0].Trim();
-            string value = elements[1].TrimStart();
-
-            // Repeated challenges are one comma-joined field value (RFC 9110); do not drop earlier ones
-            if (IsChallengeHeader(name) && Headers.TryGetValue(name, out string? existing) && !string.IsNullOrEmpty(existing))
-            {
-                value = existing + ", " + value;
-            }
-
-            Headers[name] = value;
-        }
-        else
+        if (elements.Length != 2)
         {
             // _logger.Warn(CultureInfo.InvariantCulture, "Invalid Header received : -{0}-", line);
+            return;
         }
+
+        string name = elements[0].Trim();
+        string value = elements[1].TrimStart();
+
+        // Repeated challenges are one comma-joined field value (RFC 9110); do not drop earlier ones
+        if (IsChallengeHeader(name)
+            && Headers.TryGetValue(name, out var existing)
+            && !string.IsNullOrEmpty(existing))
+        {
+            value = existing + ", " + value;
+        }
+
+        Headers[name] = value;
     }
 
     private static bool IsChallengeHeader(string name) =>
         name.Equals(RtspHeaderNames.WWWAuthenticate, StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Proxy-Authenticate", StringComparison.OrdinalIgnoreCase);
+        || name.Equals(RtspHeaderNames.ProxyAuthenticate, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets or sets the command sequence number.
