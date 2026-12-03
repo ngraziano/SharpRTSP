@@ -107,15 +107,15 @@ public partial class RtspListener : IDisposable
     /// </summary>
     public bool AutoReconnect { get; set; }
 
-        /// <summary>
-        /// Occurs when message is received.
-        /// </summary>
-        /// <remarks>
-        /// Raised for every request and response, whether or not <see cref="MessageReceivedAsync"/> is set, and before it.
-        /// With no <see cref="MessageReceivedAsync"/>, this is the only handler and the listener behaves exactly as it
-        /// always has.
-        /// </remarks>
-        public event EventHandler<RtspChunkEventArgs>? MessageReceived;
+    /// <summary>
+    /// Occurs when message is received.
+    /// </summary>
+    /// <remarks>
+    /// Raised for every request and response, whether or not <see cref="MessageReceivedAsync"/> is set, and before it.
+    /// With no <see cref="MessageReceivedAsync"/>, this is the only handler and the listener behaves exactly as it
+    /// always has.
+    /// </remarks>
+    public event EventHandler<RtspChunkEventArgs>? MessageReceived;
 
     /// <summary>
     /// Raises the <see cref="E:MessageReceived"/> event.
@@ -467,9 +467,9 @@ public partial class RtspListener : IDisposable
 #if NET5_0_OR_GREATER
         var line = Encoding.UTF8.GetString(bufferLine);
 #else
-            // not optimal, need to add the correct version to polyfill
-            var line =
- bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : Encoding.UTF8.GetString(bufferLine.ToArray());
+        // not optimal, need to add the correct version to polyfill
+        var line =
+bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : Encoding.UTF8.GetString(bufferLine.ToArray());
 #endif
         bool messageIsFinished = false;
         if (currentMessage is null)
