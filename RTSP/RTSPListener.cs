@@ -238,6 +238,12 @@ public partial class RtspListener : IDisposable
                 }
             }
         }
+        // of the listener stopped: its read canceled, or the stream closed under it - no error, of each connection closed a
+        //  warning of its stack trace was written
+        catch (Exception error) when (token.IsCancellationRequested)
+        {
+            _logger.LogDebug(error, "Connection stopped");
+        }
         catch (IOException error)
         {
             _logger.LogWarning(error, "IO Error");
