@@ -1,6 +1,5 @@
 ﻿using Rtsp.Onvif;
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 
 namespace Rtsp.Rtp
@@ -10,17 +9,8 @@ namespace Rtsp.Rtp
     /// </summary>
     public class G711_1Payload : IPayloadProcessor
     {
-        // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
-        private readonly MemoryPool<byte>? _memoryPool;
         private readonly List<ReadOnlyMemory<byte>> _audioData = [];
-        private readonly List<IMemoryOwner<byte>> _owners = [];
         private readonly List<byte[]> _arrays = [];
-
-        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
-        public G711_1Payload(MemoryPool<byte>? memoryPool)
-        {
-            _memoryPool = memoryPool;
-        }
 
         public G711_1Payload()
         {
@@ -54,9 +44,7 @@ namespace Rtsp.Rtp
 
             // the parser's own lists, copied into the frame
             var audioDatas = _audioData;
-            var owners = _owners;
             audioDatas.Clear();
-            owners.Clear();
             _arrays.Clear();
 
             // Extract each audio frame and place in the audio_data List
@@ -64,15 +52,14 @@ namespace Rtsp.Rtp
             while (frame_start + sizeOfOneFrame < rtpPayload.Length)
             {
                 // Return just the basic u-Law or A-Law audio (the Layer 0 audio)
-                var memory = RawMediaFrame.RentBuffer(_memoryPool, 40, owners, _arrays);
+                var memory = RawMediaFrame.RentBuffer(40, _arrays);
                 // only copy the Layer 0 data (the first 40 bytes)
                 rtpPayload[frame_start..(frame_start + 40)].CopyTo(memory.Span);
                 audioDatas.Add(memory);
                 frame_start += sizeOfOneFrame;
             }
-            var frame = RawMediaFrame.Rent(audioDatas, owners, _arrays, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
+            var frame = RawMediaFrame.Rent(audioDatas, _arrays, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
             audioDatas.Clear();
-            owners.Clear();
             _arrays.Clear();
             return frame;
         }

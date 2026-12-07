@@ -25,7 +25,6 @@ namespace Rtsp.Rtp
 
         private readonly MemoryStream _frameStream = new(64 * 1024);
         // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
-        private readonly MemoryPool<byte>? _memoryPool;
         private int _currentDri;
         private int _currentQ;
         private int _currentType;
@@ -43,12 +42,6 @@ namespace Rtsp.Rtp
         private int _quantizationTablesLength;
 
         private DateTime? _timestamp = null;
-
-        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
-        public JPEGPayload(MemoryPool<byte>? memoryPool)
-        {
-            _memoryPool = memoryPool;
-        }
 
         public JPEGPayload()
         {
@@ -76,10 +69,10 @@ namespace Rtsp.Rtp
             }
             // End Marker is set. The frame is complete
             var length = (int)_frameStream.Length;
-            var memory = RawMediaFrame.RentBuffer(_memoryPool, length, out IMemoryOwner<byte>? memoryOwner, out byte[]? array);
+            var memory = RawMediaFrame.RentBuffer(length, out byte[]? array);
             _frameStream.GetBuffer().AsSpan()[..length].CopyTo(memory.Span);
             _frameStream.SetLength(0);
-            return RawMediaFrame.Rent(memory, memoryOwner, array, packet.Timestamp, _timestamp ?? DateTime.MinValue);
+            return RawMediaFrame.Rent(memory, array, packet.Timestamp, _timestamp ?? DateTime.MinValue);
         }
 
         private bool ProcessJPEGRTPFrame(ReadOnlySpan<byte> payload)

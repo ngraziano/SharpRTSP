@@ -1,7 +1,5 @@
 ﻿using Rtsp.Onvif;
 using System;
-using System.Buffers;
-using System.Collections.Generic;
 
 namespace Rtsp.Rtp
 {
@@ -10,14 +8,6 @@ namespace Rtsp.Rtp
     /// </summary>
     public class AMRPayload : IPayloadProcessor
     {
-        // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
-        private readonly MemoryPool<byte>? _memoryPool;
-
-        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
-        public AMRPayload(MemoryPool<byte>? memoryPool)
-        {
-            _memoryPool = memoryPool;
-        }
 
         public AMRPayload()
         {
@@ -36,11 +26,11 @@ namespace Rtsp.Rtp
             // byte payloadHeader = payload[0];
 
             int lenght = packet.PayloadSize - 1;
-            var memory = RawMediaFrame.RentBuffer(_memoryPool, lenght, out IMemoryOwner<byte>? owner, out byte[]? array);
+            var memory = RawMediaFrame.RentBuffer(lenght, out byte[]? array);
             // The rest of the RTP packet is the AMR data
             packet.Payload[1..].CopyTo(memory.Span);
 
-            return RawMediaFrame.Rent(memory, owner, array, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
+            return RawMediaFrame.Rent(memory, array, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
         }
     }
 }
