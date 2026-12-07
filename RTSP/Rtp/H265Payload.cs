@@ -26,20 +26,11 @@ namespace Rtsp.Rtp
         private readonly bool hasDonl;
 
         private readonly List<ReadOnlyMemory<byte>> nals = [];
-        private readonly List<IMemoryOwner<byte>> owners = [];
         private readonly List<byte[]> arrays = [];
         // used to concatenate fragmented NALs where NALs are split over RTP packets
         private readonly MemoryStream fragmentedNal = new();
-        // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
-        private readonly MemoryPool<byte>? _memoryPool;
 
         private DateTime _timestamp;
-
-        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
-        public H265Payload(bool hasDonl, ILogger<H265Payload>? logger, MemoryPool<byte>? memoryPool) : this(hasDonl, logger)
-        {
-            _memoryPool = memoryPool;
-        }
 
         // Constructor
         public H265Payload(bool hasDonl, ILogger<H265Payload>? logger = null)
@@ -190,7 +181,7 @@ namespace Rtsp.Rtp
 
         private Span<byte> PrepareNewNal(int sizeWitoutHeader)
         {
-            var memory = RawMediaFrame.RentBuffer(_memoryPool, sizeWitoutHeader + 4, owners, arrays);
+            var memory = RawMediaFrame.RentBuffer(sizeWitoutHeader + 4, arrays);
             nals.Add(memory);
             // Add the NAL start code 00 00 00 01
             memory.Span[0] = 0;
@@ -217,9 +208,8 @@ namespace Rtsp.Rtp
 
             // End Marker is set return the list of NALs
             // clone list of nalUnits and owners
-            var result = RawMediaFrame.Rent(nals, owners, arrays, packet.Timestamp, _timestamp);
+            var result = RawMediaFrame.Rent(nals, arrays, packet.Timestamp, _timestamp);
             nals.Clear();
-            owners.Clear();
             arrays.Clear();
             return result;
         }
