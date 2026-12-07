@@ -16,7 +16,6 @@ public class RawMediaFrame : IDisposable
     // a frame of the parsers' own: its lists, and the frames disposed kept to be filled again
     // Reference the same object than Data when using rent
     private readonly List<ReadOnlyMemory<byte>>? _dataList;
-    private readonly List<IMemoryOwner<byte>>? _ownerList;
     // of a parser of no memory pool given: its buffers' arrays of ArrayPool<byte>.Shared, of no owner object of each
     private readonly List<byte[]>? _arrayList;
     
@@ -51,20 +50,18 @@ public class RawMediaFrame : IDisposable
     private RawMediaFrame()
     {
         Data = _dataList = [];
-        _owners =_ownerList = [];
+        _owners = [];
         _arrayList = [];
     }
-
 
     /// <summary>
     /// A frame of copies of the lists, of one disposed before where there is one: disposed, it is kept to be filled
     /// again; one never disposed is collected as any other.
     /// </summary>
-    internal static RawMediaFrame Rent(List<ReadOnlyMemory<byte>> data, List<IMemoryOwner<byte>> owners, List<byte[]> arrays, uint rtpTimestamp, DateTime clockTimestamp)
+    internal static RawMediaFrame Rent(List<ReadOnlyMemory<byte>> data, List<byte[]> arrays, uint rtpTimestamp, DateTime clockTimestamp)
     {
         var frame = Take();
         frame._dataList!.AddRange(data);
-        frame._ownerList!.AddRange(owners);
         frame._arrayList!.AddRange(arrays);
         frame._rtpTimestamp = rtpTimestamp;
         frame._clockTimestamp = clockTimestamp;
@@ -72,12 +69,10 @@ public class RawMediaFrame : IDisposable
     }
 
     /// <summary>A frame of one buffer, of its owner or its array (<see cref="RentBuffer(MemoryPool{byte}?, int, out IMemoryOwner{byte}?, out byte[]?)"/>).</summary>
-    internal static RawMediaFrame Rent(ReadOnlyMemory<byte> data, IMemoryOwner<byte>? owner, byte[]? array, uint rtpTimestamp, DateTime clockTimestamp)
+    internal static RawMediaFrame Rent(ReadOnlyMemory<byte> data, byte[] array, uint rtpTimestamp, DateTime clockTimestamp)
     {
         var frame = Take();
         frame._dataList!.Add(data);
-        if (owner != null)
-            frame._ownerList!.Add(owner);
         if (array != null)
             frame._arrayList!.Add(array);
         frame._rtpTimestamp = rtpTimestamp;
@@ -86,30 +81,19 @@ public class RawMediaFrame : IDisposable
     }
 
     /// <summary>
-    /// A buffer of a frame of a parser's, of the size: of the memory pool the parser was given, of an owner in the owners; of
-    /// none, of an array of <see cref="ArrayPool{T}.Shared"/> in the arrays - of <see cref="MemoryPool{T}.Shared"/>, an owner
+    /// A buffer of a frame of a parser's, of the size: of an array of <see cref="ArrayPool{T}.Shared"/> in the arrays
     /// object was allocated of each buffer.
     /// </summary>
-    internal static Memory<byte> RentBuffer(MemoryPool<byte>? pool, int size, List<IMemoryOwner<byte>> owners, List<byte[]> arrays)
+    internal static Memory<byte> RentBuffer(int size, List<byte[]> arrays)
     {
-        var memory = RentBuffer(pool, size, out IMemoryOwner<byte>? owner, out byte[]? array);
-        if (owner != null)
-            owners.Add(owner);
-        else
-            arrays.Add(array!);
+        var memory = RentBuffer(size,  out byte[] array);
+        arrays.Add(array);
         return memory;
     }
 
-    /// <summary>A buffer as <see cref="RentBuffer(MemoryPool{byte}?, int, List{IMemoryOwner{byte}}, List{byte[]})"/>, of its owner or its array.</summary>
-    internal static Memory<byte> RentBuffer(MemoryPool<byte>? pool, int size, out IMemoryOwner<byte>? owner, out byte[]? array)
+    /// <summary>A buffer as <see cref="RentBuffer(int, List{byte[]})"/>, of its array.</summary>
+    internal static Memory<byte> RentBuffer(int size, out byte[] array)
     {
-        if (pool != null)
-        {
-            owner = pool.Rent(size);
-            array = null;
-            return owner.Memory[..size];
-        }
-        owner = null;
         array = ArrayPool<byte>.Shared.Rent(size);
         return array.AsMemory(0, size);
     }
@@ -138,14 +122,8 @@ public class RawMediaFrame : IDisposable
         if (!disposedValue && !ReferenceEquals(this, Empty))
         {
             // object create by rent/take
-            if (_ownerList != null)
+            if (_arrayList != null)
             {
-                // of the parsers' own: its owners by index, its lists emptied, the frame kept to be filled again
-                for (int i = 0; i < _ownerList.Count; i++)
-                {
-                    _ownerList[i].Dispose();
-                }
-                _ownerList.Clear();
                 for (int i = 0; i < _arrayList!.Count; i++)
                 {
                     ArrayPool<byte>.Shared.Return(_arrayList[i]);
@@ -176,5 +154,5 @@ public class RawMediaFrame : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public static RawMediaFrame Empty { get; } = new([], []) { RtpTimestamp = 0, ClockTimestamp = DateTime.MinValue };
+    public static RawMediaFrame Empty { get; } = new() { RtpTimestamp = 0, ClockTimestamp = DateTime.MinValue };
 }

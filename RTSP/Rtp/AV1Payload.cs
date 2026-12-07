@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Rtsp.Onvif;
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 
@@ -19,21 +18,11 @@ namespace Rtsp.Rtp
         // AV1 structure.
 
         private readonly List<ReadOnlyMemory<byte>> obus = [];
-        private readonly List<IMemoryOwner<byte>> owners = [];
         private readonly List<byte[]> arrays = [];
 
         private readonly MemoryStream fragmentedObu = new();
-        // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
-        private readonly MemoryPool<byte>? _memoryPool;
         private DateTime _timestamp;
 
-        [Obsolete("Use of custom MemoryPool may be remove please comment issue #163 if you need it")]
-        public AV1Payload(ILogger<AV1Payload>? logger, MemoryPool<byte>? memoryPool) : this(logger)
-        {
-            _memoryPool = memoryPool;
-        }
-
-        // Constructor
         public AV1Payload(ILogger<AV1Payload>? logger = null)
         {
             _logger = logger as ILogger ?? NullLogger.Instance;
@@ -189,16 +178,15 @@ namespace Rtsp.Rtp
 
             // End Marker is set return the list of OBUs
             // clone list of nalUnits and owners
-            var result = RawMediaFrame.Rent(obus, owners, arrays, packet.Timestamp, _timestamp);
+            var result = RawMediaFrame.Rent(obus, arrays, packet.Timestamp, _timestamp);
             obus.Clear();
-            owners.Clear();
             arrays.Clear();
             return result;
         }
 
         private Span<byte> PrepareNewObu(int size)
         {
-            var memory = RawMediaFrame.RentBuffer(_memoryPool, size, owners, arrays);
+            var memory = RawMediaFrame.RentBuffer(size, arrays);
             obus.Add(memory);
             return memory.Span;
         }
