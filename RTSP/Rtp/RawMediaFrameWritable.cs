@@ -6,15 +6,19 @@ using System.Collections.Generic;
 
 public class RawMediaFrameWritable : RawMediaFrame
 {
-    // Reference the same object than Data when using rent
+    /// <summary>
+    /// The read-only memory blocks containing the frame data, same as Data but mutable.
+    /// </summary>
     private readonly List<ReadOnlyMemory<byte>> _dataList;
-    // of a parser of no memory pool given: its buffers' arrays of ArrayPool<byte>.Shared, of no owner object of each
+    /// <summary>
+    /// The byte arrays rented from the shared array pool.
+    /// </summary>
     private readonly List<byte[]> _arrayList = [];
 
     private static List<ReadOnlyMemory<byte>> NewDataList() => [with(1)];
 
     /// <remarks>
-    /// Contructor used by the rent/take pattern, of the parsers' own: its lists, and the frames disposed kept to be filled again. It is never disposed.
+    /// Contructor used by the rent/take pattern, of the parsers' own: its lists, and the frames disposed kept to be filled again.
     /// </remarks>
     public RawMediaFrameWritable() : base(NewDataList(), [])
     {
@@ -29,6 +33,11 @@ public class RawMediaFrameWritable : RawMediaFrame
         _clockTimestamp = clockTimestamp;
     }
 
+    /// <summary>
+    /// Adds a buffer of the specified size and returns it for writing.
+    /// </summary>
+    /// <param name="size">The number of bytes in the buffer.</param>
+    /// <returns>A writable span over the added buffer.</returns>
     public Span<byte> AddBuffer(int size)
     {
         var array = ArrayPool<byte>.Shared.Rent(size);

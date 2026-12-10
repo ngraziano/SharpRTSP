@@ -24,6 +24,14 @@ public class RawMediaFrame : IDisposable
     public required DateTime ClockTimestamp { get => _clockTimestamp; init => _clockTimestamp = value; }
     public required uint RtpTimestamp { get => _rtpTimestamp; init => _rtpTimestamp = value; }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RawMediaFrame"/> class.
+    /// </summary>
+    /// <remarks>
+    /// The prefered way to create frames is to use the <see cref="RawMediaFramePool"/> to rent a writable frame, which will be returned to the pool when disposed.
+    /// </remarks>
+    /// <param name="data">The data buffers containing the media frame.</param>
+    /// <param name="owners">The memory owners that hold the buffers in <paramref name="data"/>.</param>
     public RawMediaFrame(IEnumerable<ReadOnlyMemory<byte>> data, IEnumerable<IMemoryOwner<byte>> owners)
     {
         Data = data;
