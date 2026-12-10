@@ -30,6 +30,14 @@ public abstract class NalBasedPayloadProcessor: IPayloadProcessor
         }
 
         _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
+
+        if(_currentFrame.RtpTimestamp != packet.Timestamp)
+        {
+            _logger.LogWarning("RTP Timestamp changed within a frame. Previous: {PreviousTimestamp}, Current: {CurrentTimestamp}. Drop packet", _currentFrame.RtpTimestamp, packet.Timestamp);
+            _currentFrame.Dispose();
+            _currentFrame = RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
+        }
+
         ProcessRTPFrame(packet.Payload);
 
         if (!packet.IsMarker)
