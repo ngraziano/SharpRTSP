@@ -2,9 +2,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Rtsp.Onvif;
 using System;
-using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.IO;
 
 namespace Rtsp.Rtp
@@ -24,8 +22,7 @@ namespace Rtsp.Rtp
 
         private readonly bool hasDonl;
 
-        private readonly List<ReadOnlyMemory<byte>> nals = [];
-        private readonly List<byte[]> arrays = [];
+        private RawMediaFrameWritable? _currentFrame;
         // used to concatenate fragmented NALs where NALs are split over RTP packets
         private readonly MemoryStream fragmentedNal = new();
 
@@ -188,14 +185,13 @@ namespace Rtsp.Rtp
 
         private Span<byte> PrepareNewNal(int sizeWitoutHeader)
         {
-            var memory = RawMediaFrame.RentBuffer(sizeWitoutHeader + 4, arrays);
-            nals.Add(memory);
+            var data = _currentFrame!.AddBuffer(sizeWitoutHeader + 4);
             // Add the NAL start code 00 00 00 01
-            memory.Span[0] = 0;
-            memory.Span[1] = 0;
-            memory.Span[2] = 0;
-            memory.Span[3] = 1;
-            return memory[4..].Span;
+            data[0] = 0;
+            data[1] = 0;
+            data[2] = 0;
+            data[3] = 1;
+            return data[4..];
         }
 
         public RawMediaFrame ProcessPacket(RtpPacket packet)
@@ -204,6 +200,8 @@ namespace Rtsp.Rtp
             {
                 _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
             }
+
+            _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
 
             ProcessRTPFrame(packet.Payload);
 
@@ -214,11 +212,9 @@ namespace Rtsp.Rtp
             }
 
             // End Marker is set return the list of NALs
-            // clone list of nalUnits and owners
-            var result = RawMediaFrame.Rent(nals, arrays, packet.Timestamp, _timestamp);
-            nals.Clear();
-            arrays.Clear();
-            return result;
+            var frame = _currentFrame;
+            _currentFrame = null;
+            return frame;
         }
     }
 }

@@ -1,6 +1,5 @@
 ﻿using Rtsp.Onvif;
 using System;
-using System.Collections.Generic;
 
 namespace Rtsp.Rtp
 {
@@ -61,9 +60,6 @@ namespace Rtsp.Rtp
 
     public class AACPayload : IPayloadProcessor
     {
-        private readonly List<ReadOnlyMemory<byte>> _audioData = [];
-        private readonly List<byte[]> _arrays = [];
-
         public int ObjectType { get; set; } = 0;
         public int FrequencyIndex { get; set; } = 0;
         public int SamplingFrequency { get; set; } = 0;
@@ -120,12 +116,13 @@ namespace Rtsp.Rtp
 
             // The rest of the RTP packet is the AMR data
             // the parser's own lists, copied into the frame
-            var audioData = _audioData;
-            audioData.Clear();
-            _arrays.Clear();
 
             int position = 0;
             var rtpPayload = packet.Payload;
+
+
+            var frame = RawMediaFramePool.Rent(packet.Timestamp,
+                RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
 
             // 2 bytes for AU Header Length, 2 bytes of AU Header payload
             while (position + 4 <= packet.PayloadSize)
@@ -149,18 +146,13 @@ namespace Rtsp.Rtp
                     // extract the AAC block
                     if (position + aac_frame_size > rtpPayload.Length) break; // not enough data to copy
 
-                    var data = RawMediaFrame.RentBuffer(aac_frame_size, _arrays);
-                    rtpPayload[position..(position + aac_frame_size)].CopyTo(data.Span);
-                    audioData.Add(data);
+                    var data = frame.AddBuffer(aac_frame_size);
+                    rtpPayload[position..(position + aac_frame_size)].CopyTo(data);
 
                     position += aac_frame_size;
                 }
             }
 
-            var frame = RawMediaFrame.Rent(audioData, _arrays, packet.Timestamp,
-                RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
-            audioData.Clear();
-            _arrays.Clear();
             return frame;
         }
     }
