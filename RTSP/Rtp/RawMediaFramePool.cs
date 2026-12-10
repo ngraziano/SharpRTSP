@@ -1,13 +1,13 @@
 ﻿namespace Rtsp.Rtp;
 
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 
 public static class RawMediaFramePool
 {
-    private static readonly ConcurrentQueue<RawMediaFrameWritable> _idle = new();
-    private static int _count = 0;
+    private static readonly Lock _lock = new();
+    private static readonly Stack<RawMediaFrameWritable> _idle = new(MaxIdle);
     private const int MaxIdle = 64;
 
     /// <summary>
@@ -22,11 +22,13 @@ public static class RawMediaFramePool
     /// <returns>An available reusable frame if one exists; otherwise, a new writable raw media frame.</returns>
     public static RawMediaFrameWritable Rent(uint rtpTimestamp, DateTime clockTimestamp)
     {
-        if (_idle.TryDequeue(out var frame))
+        lock (_lock)
         {
-            Interlocked.Decrement(ref _count);
-            frame.RestoreWithTimestamps(rtpTimestamp, clockTimestamp);
-            return frame;
+            if (_idle.TryPop(out var frame))
+            {
+                frame.RestoreWithTimestamps(rtpTimestamp, clockTimestamp);
+                return frame;
+            }
         }
 
         return new()
@@ -38,13 +40,12 @@ public static class RawMediaFramePool
 
     internal static void Return(RawMediaFrameWritable frame)
     {
-        if(Interlocked.Increment(ref _count) <= MaxIdle)
+        lock (_lock)
         {
-            _idle.Enqueue(frame);
-        }
-        else
-        {
-            Interlocked.Decrement(ref _count);
+            if (_idle.Count < MaxIdle)
+            {
+                _idle.Push(frame);
+            }
         }
     }
 
