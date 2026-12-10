@@ -58,6 +58,7 @@ public sealed class RawMediaFrameWritable : RawMediaFrame
             return;
         }
 
+        disposedValue = true;
         if (disposing)
         {
             foreach (var array in _arrayList)
@@ -68,6 +69,5 @@ public sealed class RawMediaFrameWritable : RawMediaFrame
             _dataList.Clear();
             RawMediaFramePool.Return(this);
         }
-        disposedValue = true;
     }
 }
