@@ -1,212 +1,212 @@
-﻿using Microsoft.Extensions.Logging;
+﻿namespace Rtsp.Rtp;
+
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Rtsp.Onvif;
 using System;
 using System.Buffers.Binary;
 using System.IO;
 
-namespace Rtsp.Rtp
+
+// This class handles the H265 Payload
+// It has methods to parse parameters in the SDP
+// It has methods to process the RTP Payload
+
+// By Roger Hardiman, RJH Technical Consultancy Ltd
+public class H265Payload : IPayloadProcessor
 {
-    // This class handles the H265 Payload
-    // It has methods to parse parameters in the SDP
-    // It has methods to process the RTP Payload
+    private readonly ILogger _logger;
 
-    // By Roger Hardiman, RJH Technical Consultancy Ltd
-    public class H265Payload : IPayloadProcessor
+    // H265 / HEVC structure.
+    // An 'Access Unit' is the set of NAL Units that form one Picture
+    // NAL Units have a 2 byte header comprising of
+    // F Bit, Type, Layer ID and TID
+
+    private readonly bool hasDonl;
+
+    private RawMediaFrameWritable? _currentFrame;
+    // used to concatenate fragmented NALs where NALs are split over RTP packets
+    private readonly MemoryStream fragmentedNal = new();
+
+    private DateTime _timestamp;
+
+    // Constructor
+    public H265Payload(bool hasDonl, ILogger<H265Payload>? logger = null)
     {
-        private readonly ILogger _logger;
+        this.hasDonl = hasDonl;
 
-        // H265 / HEVC structure.
-        // An 'Access Unit' is the set of NAL Units that form one Picture
-        // NAL Units have a 2 byte header comprising of
-        // F Bit, Type, Layer ID and TID
+        _logger = logger as ILogger ?? NullLogger.Instance;
+    }
 
-        private readonly bool hasDonl;
+    /// <summary>
+    /// Process a RTP Frame and extract the NAL and add it to the list.
+    /// </summary>
+    /// <param name="payload">An RTP packer</param>
+    private void ProcessRTPFrame(ReadOnlySpan<byte> payload)
+    {
+        // Examine the first two bytes of the RTP data, the Payload Header
+        // F (Forbidden Bit),
+        // Type of NAL Unit (or VCL NAL Unit if Type is < 32),
+        // LayerId
+        // TID  (TemporalID = TID - 1)
+        /*+---------------+---------------+
+         *|0|1|2|3|4|5|6|7|0|1|2|3|4|5|6|7|
+         *+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+         *|F|   Type    |  LayerId  | TID |
+         *+-------------+-----------------+
+         */
 
-        private RawMediaFrameWritable? _currentFrame;
-        // used to concatenate fragmented NALs where NALs are split over RTP packets
-        private readonly MemoryStream fragmentedNal = new();
-
-        private DateTime _timestamp;
-
-        // Constructor
-        public H265Payload(bool hasDonl, ILogger<H265Payload>? logger = null)
+        int payloadHeader = BinaryPrimitives.ReadUInt16BigEndian(payload);
+        int Fbit = payloadHeader >> 15 & 0x01;
+        if (Fbit != 0)
         {
-            this.hasDonl = hasDonl;
-
-            _logger = logger as ILogger ?? NullLogger.Instance;
+            _logger.LogWarning("F Bit is set in H265 Payload Header, invalid packet");
+            return;
         }
 
-        /// <summary>
-        /// Process a RTP Frame and extract the NAL and add it to the list.
-        /// </summary>
-        /// <param name="payload">An RTP packer</param>
-        private void ProcessRTPFrame(ReadOnlySpan<byte> payload)
+        int type = payloadHeader >> 9 & 0x3F;
+        // int payload_header_layer_id = payloadHeader >> 3 & 0x3F;
+        // int payload_header_tid = payloadHeader & 0x7;
+
+        // There are three ways to Packetize NAL units into RTP Packets
+        //  Single NAL Unit Packet
+        //  Aggregation Packet (payload_header_type = 48)
+        //  Fragmentation Unit (payload_header_type = 49)
+
+        // Aggregation Packet
+        if (type == 48)
         {
-            // Examine the first two bytes of the RTP data, the Payload Header
-            // F (Forbidden Bit),
-            // Type of NAL Unit (or VCL NAL Unit if Type is < 32),
-            // LayerId
-            // TID  (TemporalID = TID - 1)
-            /*+---------------+---------------+
-             *|0|1|2|3|4|5|6|7|0|1|2|3|4|5|6|7|
-             *+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-             *|F|   Type    |  LayerId  | TID |
-             *+-------------+-----------------+
-             */
+            SplitAggregationPayload(payload);
+        }
+        // Fragmentation Unit
+        else if (type == 49)
+        {
+            AggragateFragmentationPayload(payload, payloadHeader);
+        }
+        else
+        {
+            // Single NAL Unit Packet
+            // 32=VPS
+            // 33=SPS
+            // 34=PPS
+            _logger.LogTrace("Single NAL");
+            var nalSpan = PrepareNewNal(payload.Length);
+            payload.CopyTo(nalSpan);
+        }
+    }
 
-            int payloadHeader = BinaryPrimitives.ReadUInt16BigEndian(payload);
-            int Fbit = payloadHeader >> 15 & 0x01;
-            if (Fbit != 0)
-            {
-                _logger.LogWarning("F Bit is set in H265 Payload Header, invalid packet");
-                return;
-            }
+    private void AggragateFragmentationPayload(ReadOnlySpan<byte> payload, int payloadHeader)
+    {
+        _logger.LogTrace("Fragmentation Unit");
 
-            int type = payloadHeader >> 9 & 0x3F;
-            // int payload_header_layer_id = payloadHeader >> 3 & 0x3F;
-            // int payload_header_tid = payloadHeader & 0x7;
+        // Parse Fragmentation Unit Header
+        int fu_header_s = payload[2] >> 7 & 0x01;  // start marker
+        int fu_header_e = payload[2] >> 6 & 0x01;  // end marker
+        int fu_header_type = payload[2] >> 0 & 0x3F; // fu type
 
-            // There are three ways to Packetize NAL units into RTP Packets
-            //  Single NAL Unit Packet
-            //  Aggregation Packet (payload_header_type = 48)
-            //  Fragmentation Unit (payload_header_type = 49)
+        if (_logger.IsEnabled(LogLevel.Trace)) // the arguments boxed otherwise, of each packet
+            _logger.LogTrace("Frag FU-A s={headerS} e={headerE}", fu_header_s, fu_header_e);
 
-            // Aggregation Packet
-            if (type == 48)
-            {
-                SplitAggregationPayload(payload);
-            }
-            // Fragmentation Unit
-            else if (type == 49)
-            {
-                AggragateFragmentationPayload(payload, payloadHeader);
-            }
-            else
-            {
-                // Single NAL Unit Packet
-                // 32=VPS
-                // 33=SPS
-                // 34=PPS
-                _logger.LogTrace("Single NAL");
-                var nalSpan = PrepareNewNal(payload.Length);
-                payload.CopyTo(nalSpan);
-            }
+        // Check Start and End flags
+        if (fu_header_s == 1)
+        {
+            // Start of Fragment.
+            // Initiise the fragmented_nal byte array
+
+            // Empty the stream
+            fragmentedNal.SetLength(0);
+
+            // Reconstrut the NAL header from the rtp_payload_header, replacing the Type with FU Type
+            int nal_header = payloadHeader & 0x81FF; // strip out existing 'type'
+            nal_header |= fu_header_type << 9;
+            fragmentedNal.WriteByte((byte)(nal_header >> 8 & 0xFF));
+            fragmentedNal.WriteByte((byte)(nal_header >> 0 & 0xFF));
         }
 
-        private void AggragateFragmentationPayload(ReadOnlySpan<byte> payload, int payloadHeader)
+        // Part of Fragment
+        // Append this payload to the fragmented_nal
+
+        if (hasDonl)
         {
-            _logger.LogTrace("Fragmentation Unit");
-
-            // Parse Fragmentation Unit Header
-            int fu_header_s = payload[2] >> 7 & 0x01;  // start marker
-            int fu_header_e = payload[2] >> 6 & 0x01;  // end marker
-            int fu_header_type = payload[2] >> 0 & 0x3F; // fu type
-
-            if (_logger.IsEnabled(LogLevel.Trace)) // the arguments boxed otherwise, of each packet
-                _logger.LogTrace("Frag FU-A s={headerS} e={headerE}", fu_header_s, fu_header_e);
-
-            // Check Start and End flags
-            if (fu_header_s == 1)
-            {
-                // Start of Fragment.
-                // Initiise the fragmented_nal byte array
-
-                // Empty the stream
-                fragmentedNal.SetLength(0);
-
-                // Reconstrut the NAL header from the rtp_payload_header, replacing the Type with FU Type
-                int nal_header = payloadHeader & 0x81FF; // strip out existing 'type'
-                nal_header |= fu_header_type << 9;
-                fragmentedNal.WriteByte((byte)(nal_header >> 8 & 0xFF));
-                fragmentedNal.WriteByte((byte)(nal_header >> 0 & 0xFF));
-            }
-
-            // Part of Fragment
-            // Append this payload to the fragmented_nal
-
-            if (hasDonl)
-            {
-                // start copying after the DONL data
-                fragmentedNal.Write(payload[5..]);
-            }
-            else
-            {
-                // there is no DONL data
-                fragmentedNal.Write(payload[3..]);
-            }
-
-            if (fu_header_e == 1)
-            {
-                // Add the NAL to the array of NAL units
-                var length = (int)fragmentedNal.Length;
-                var nalSpan = PrepareNewNal(length);
-                fragmentedNal.GetBuffer().AsSpan()[..length].CopyTo(nalSpan);
-            }
+            // start copying after the DONL data
+            fragmentedNal.Write(payload[5..]);
+        }
+        else
+        {
+            // there is no DONL data
+            fragmentedNal.Write(payload[3..]);
         }
 
-        private void SplitAggregationPayload(ReadOnlySpan<byte> payload)
+        if (fu_header_e == 1)
         {
-            _logger.LogTrace("Aggregation Packet");
+            // Add the NAL to the array of NAL units
+            var length = (int)fragmentedNal.Length;
+            var nalSpan = PrepareNewNal(length);
+            fragmentedNal.GetBuffer().AsSpan()[..length].CopyTo(nalSpan);
+        }
+    }
 
-            // RTP packet contains multiple NALs, each with a 16 bit header
-            //   Read 16 byte size
-            //   Read NAL
-            // Use a Try/Catch to protect from bad RTP data where block sizes exceed the
-            // available data
-            try
-            {
-                int ptr = 2; // start after 16 bit Payload Header
-                             // loop until the ptr has moved beyond the length of the data
-                while (ptr < payload.Length - 1)
-                {
-                    if (hasDonl) ptr += 2; // step over the DONL data
-                    int size = BinaryPrimitives.ReadUInt16BigEndian(payload[ptr..]);
+    private void SplitAggregationPayload(ReadOnlySpan<byte> payload)
+    {
+        _logger.LogTrace("Aggregation Packet");
 
-                    ptr += 2;
-                    var nalSpan = PrepareNewNal(size);
-                    // copy the NAL
-                    payload[ptr..(ptr + size)].CopyTo(nalSpan);
-                    ptr += size;
-                }
-            }
-            catch (Exception ex)
+        // RTP packet contains multiple NALs, each with a 16 bit header
+        //   Read 16 byte size
+        //   Read NAL
+        // Use a Try/Catch to protect from bad RTP data where block sizes exceed the
+        // available data
+        try
+        {
+            int ptr = 2; // start after 16 bit Payload Header
+                         // loop until the ptr has moved beyond the length of the data
+            while (ptr < payload.Length - 1)
             {
-                _logger.LogError(ex, "H265 Aggregate Packet processing error");
+                if (hasDonl) ptr += 2; // step over the DONL data
+                int size = BinaryPrimitives.ReadUInt16BigEndian(payload[ptr..]);
+
+                ptr += 2;
+                var nalSpan = PrepareNewNal(size);
+                // copy the NAL
+                payload[ptr..(ptr + size)].CopyTo(nalSpan);
+                ptr += size;
             }
         }
-
-        private Span<byte> PrepareNewNal(int sizeWitoutHeader)
+        catch (Exception ex)
         {
-            var data = _currentFrame!.AddBuffer(sizeWitoutHeader + 4);
-            // Add the NAL start code 00 00 00 01
-            data[0] = 0;
-            data[1] = 0;
-            data[2] = 0;
-            data[3] = 1;
-            return data[4..];
+            _logger.LogError(ex, "H265 Aggregate Packet processing error");
+        }
+    }
+
+    private Span<byte> PrepareNewNal(int sizeWitoutHeader)
+    {
+        var data = _currentFrame!.AddBuffer(sizeWitoutHeader + 4);
+        // Add the NAL start code 00 00 00 01
+        data[0] = 0;
+        data[1] = 0;
+        data[2] = 0;
+        data[3] = 1;
+        return data[4..];
+    }
+
+    public RawMediaFrame ProcessPacket(RtpPacket packet)
+    {
+        if (packet.Extension.Length > 0)
+        {
+            _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
         }
 
-        public RawMediaFrame ProcessPacket(RtpPacket packet)
+        _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
+        ProcessRTPFrame(packet.Payload);
+
+        if (!packet.IsMarker)
         {
-            if (packet.Extension.Length > 0)
-            {
-                _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
-            }
-
-            _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
-            ProcessRTPFrame(packet.Payload);
-
-            if (!packet.IsMarker)
-            {
-                // we don't have a frame yet. Keep accumulating RTP packets
-                return RawMediaFrame.Empty;
-            }
-
-            // End Marker is set return the list of NALs
-            var result = _currentFrame;
-            _currentFrame = null;
-            return result;
+            // we don't have a frame yet. Keep accumulating RTP packets
+            return RawMediaFrame.Empty;
         }
+
+        // End Marker is set return the list of NALs
+        var result = _currentFrame;
+        _currentFrame = null;
+        return result;
     }
 }
