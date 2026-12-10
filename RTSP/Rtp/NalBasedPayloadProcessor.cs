@@ -33,7 +33,8 @@ public abstract class NalBasedPayloadProcessor: IPayloadProcessor
 
         if(_currentFrame.RtpTimestamp != packet.Timestamp)
         {
-            _logger.LogWarning("RTP Timestamp changed within a frame. Previous: {PreviousTimestamp}, Current: {CurrentTimestamp}. Drop packet", _currentFrame.RtpTimestamp, packet.Timestamp);
+            _logger.LogWarning("RTP Timestamp changed within a frame. Previous: {PreviousTimestamp}, Current: {CurrentTimestamp}. Drop previous frame", _currentFrame.RtpTimestamp, packet.Timestamp);
+            fragmentedNal.SetLength(0);
             _currentFrame.Dispose();
             _currentFrame = RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
         }
@@ -47,8 +48,7 @@ public abstract class NalBasedPayloadProcessor: IPayloadProcessor
         }
 
 
-        // End Marker is set return the list of NALs
-        // clone list of nalUnits and owners
+        // End Marker is set return the extracted NALs
         var result = _currentFrame;
         _currentFrame = null;
         return result;

@@ -24,12 +24,11 @@ public class H264Payload : NalBasedPayloadProcessor
         int nal_header_type = payload[0] >> 0 & 0x1F;
 
         // If the Nal Header Type is in the range 1..23 this is a normal NAL (not fragmented)
-        // So write the NAL to the file
+        // directly copy the payload to the buffer
         if (nal_header_type >= 1 && nal_header_type <= 23)
         {
             _logger.LogDebug("Normal NAL");
             var nalSpan = PrepareNewNal(payload.Length);
-            // copy the rest of the RTP payload to the memory stream
             payload.CopyTo(nalSpan);
         }
         // There are 4 types of Aggregation Packet (split over RTP payloads)
@@ -105,7 +104,7 @@ public class H264Payload : NalBasedPayloadProcessor
             if (endMarker)
             {
                 // End part of Fragment
-                // Add the NAL to the array of NAL units
+                // Add the NAL to the current frame
                 var length = (int)fragmentedNal.Length;
                 var nalSpan = PrepareNewNal(length);
                 fragmentedNal.GetBuffer().AsSpan()[..length].CopyTo(nalSpan);
