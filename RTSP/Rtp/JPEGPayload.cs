@@ -23,7 +23,6 @@ public class JPEGPayload : IPayloadProcessor
     const int JPEG_MAX_SIZE = 16 * 1024 * 1024;
 
     private readonly MemoryStream _frameStream = new(64 * 1024);
-    // null: of arrays of ArrayPool<byte>.Shared, of no owner object of each buffer
     private int _currentDri;
     private int _currentQ;
     private int _currentType;

@@ -25,9 +25,9 @@ public class H266Payload : NalBasedPayloadProcessor
     }
 
     /// <summary>
-    /// Process a RTP Frame and extract the NAL and add it to the list.
+    /// Process a RTP packet and extract the NAL.
     /// </summary>
-    /// <param name="payload">An RTP packer</param>
+    /// <param name="payload">An RTP packet</param>
     protected override void ProcessRTPFrame(ReadOnlySpan<byte> payload)
     {
         // Examine the first two bytes of the RTP data, the Payload Header
@@ -105,8 +105,6 @@ public class H266Payload : NalBasedPayloadProcessor
         if (fu_header_s == 1)
         {
             // Start of Fragment.
-            // Initialize the fragmented_nal byte array
-
             // Empty the stream
             fragmentedNal.SetLength(0);
 
@@ -118,7 +116,7 @@ public class H266Payload : NalBasedPayloadProcessor
         }
 
         // Part of Fragment
-        // Append this payload to the fragmented_nal
+        // Append this payload to the stream
 
         if (hasDonl)
         {

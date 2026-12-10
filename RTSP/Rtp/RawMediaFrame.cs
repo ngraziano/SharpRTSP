@@ -28,7 +28,7 @@ public class RawMediaFrame : IDisposable
     /// Initializes a new instance of the <see cref="RawMediaFrame"/> class.
     /// </summary>
     /// <remarks>
-    /// The prefered way to create frames is to use the <see cref="RawMediaFramePool"/> to rent a writable frame, which will be returned to the pool when disposed.
+    /// The preferred way to create frames is to use the <see cref="RawMediaFramePool"/> to rent a writable frame, which will be returned to the pool when disposed.
     /// </remarks>
     /// <param name="data">The data buffers containing the media frame.</param>
     /// <param name="owners">The memory owners that hold the buffers in <paramref name="data"/>.</param>

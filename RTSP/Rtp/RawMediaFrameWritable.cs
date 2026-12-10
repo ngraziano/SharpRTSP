@@ -15,9 +15,7 @@ public sealed class RawMediaFrameWritable : RawMediaFrame
     /// </summary>
     private readonly List<byte[]> _arrayList = [with(1)];
 
-    /// <remarks>
-    /// Contructor used by the rent/take pattern, of the parsers' own: its lists, and the frames disposed kept to be filled again.
-    /// </remarks>
+    
     public RawMediaFrameWritable() : this([with(1)])
     {
     }

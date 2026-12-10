@@ -35,7 +35,6 @@ public class G711_1Payload : IPayloadProcessor
 
         var frame = RawMediaFramePool.Rent(packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
 
-        // Extract each audio frame and place in the audio_data List
         int frame_start = 1; // starts just after the MI header
         while (frame_start + sizeOfOneFrame < rtpPayload.Length)
         {
