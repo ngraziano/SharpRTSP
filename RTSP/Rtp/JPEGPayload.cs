@@ -42,10 +42,6 @@ namespace Rtsp.Rtp
 
         private DateTime? _timestamp = null;
 
-        public JPEGPayload()
-        {
-        }
-
         public RawMediaFrame ProcessPacket(RtpPacket packet)
         {
             if (packet.HasExtension)
