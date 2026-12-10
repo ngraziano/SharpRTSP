@@ -2,38 +2,21 @@
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Rtsp.Onvif;
 using System;
 using System.Buffers.Binary;
-using System.Diagnostics;
-using System.IO;
 
-// This class handles the H264 Payload
-// It has methods to parse parameters in the SDP
-// It has methods to process the RTP Payload
-
-public class H264Payload : IPayloadProcessor
+public class H264Payload : NalBasedPayloadProcessor
 {
     private readonly ILogger _logger;
 
-    int norm, fu_a, fu_b, stap_a, stap_b, mtap16, mtap24; // used for diagnostics stats
-
-    // Stores the NAL units for a Video Frame. May be more than one NAL unit in a video frame.
-    private RawMediaFrameWritable? _currentFrame;
-    // used to concatenate fragmented H264 NALs where NALs are split over RTP packets
-    private readonly MemoryStream fragmentedNal = new();
-
-    private DateTime _timestamp;
     
-
-    public H264Payload(ILogger<H264Payload>? logger = null)
+    public H264Payload(ILogger<H264Payload>? logger = null) : base(logger)
     {
         _logger = logger as ILogger ?? NullLogger.Instance;
     }
 
     // Process a RTP Packet.
-    // Returns a list of NAL Units (with no Size header)
-    private void ProcessH264RTPFrame(ReadOnlySpan<byte> payload)
+    protected override void ProcessRTPFrame(ReadOnlySpan<byte> payload)
     {
         // Examine the first rtp_payload and the first byte (the NAL header)
         int nal_header_f_bit = payload[0] >> 7 & 0x01;
@@ -45,7 +28,6 @@ public class H264Payload : IPayloadProcessor
         if (nal_header_type >= 1 && nal_header_type <= 23)
         {
             _logger.LogDebug("Normal NAL");
-            norm++;
             var nalSpan = PrepareNewNal(payload.Length);
             // copy the rest of the RTP payload to the memory stream
             payload.CopyTo(nalSpan);
@@ -54,7 +36,6 @@ public class H264Payload : IPayloadProcessor
         else if (nal_header_type == 24)
         {
             _logger.LogDebug("Agg STAP-A");
-            stap_a++;
 
             // RTP packet contains multiple NALs, each with a 16 bit header
             //   Read 16 byte size
@@ -81,22 +62,18 @@ public class H264Payload : IPayloadProcessor
         else if (nal_header_type == 25)
         {
             _logger.LogWarning("Agg STAP-B not supported");
-            stap_b++;
         }
         else if (nal_header_type == 26)
         {
             _logger.LogWarning("Agg MTAP16 not supported");
-            mtap16++;
         }
         else if (nal_header_type == 27)
         {
             _logger.LogWarning("Agg MTAP24 not supported");
-            mtap24++;
         }
         else if (nal_header_type == 28)
         {
             _logger.LogDebug("Frag FU-A");
-            fu_a++;
 
             // Parse Fragmentation Unit Header
             bool startMarker = (payload[1] >> 7 & 0x01) == 1;
@@ -137,51 +114,10 @@ public class H264Payload : IPayloadProcessor
         else if (nal_header_type == 29)
         {
             _logger.LogDebug("Frag FU-B not supported");
-            fu_b++;
         }
         else
         {
             _logger.LogDebug("Unknown NAL header {nalHeaderType} not supported", nal_header_type);
         }
-    }
-
-    private Span<byte> PrepareNewNal(int sizeWitoutHeader)
-    {
-        Debug.Assert(_currentFrame != null, "Current frame should not be null when preparing new NAL");
-        var data = _currentFrame!.AddBuffer(sizeWitoutHeader + 4);
-        // Add the NAL start code 00 00 00 01
-        data[0] = 0;
-        data[1] = 0;
-        data[2] = 0;
-        data[3] = 1;
-        return data[4..];
-    }
-
-    public RawMediaFrame ProcessPacket(RtpPacket packet)
-    {
-        if (packet.Extension.Length > 0)
-        {
-            _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
-        }
-
-        _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
-        ProcessH264RTPFrame(packet.Payload);
-
-        if (!packet.IsMarker)
-        {
-            // we don't have a frame yet. Keep accumulating RTP packets
-            return RawMediaFrame.Empty;
-        }
-
-        // Output some statistics
-        if (_logger.IsEnabled(LogLevel.Debug)) // the arguments boxed otherwise, of each frame
-            _logger.LogDebug("Norm={norm} ST-A={stapA} ST-B={stapB} M16={mtap16} M24={mtap24} FU-A={fuA} FU-B={fuB}",
-                norm, stap_a, stap_b, mtap16, mtap24, fu_a, fu_b);
-
-        // End Marker is set return the list of NALs
-        // clone list of nalUnits and owners
-        var result = _currentFrame;
-        _currentFrame = null;
-        return result;
     }
 }
