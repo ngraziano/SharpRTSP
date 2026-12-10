@@ -4,7 +4,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 
-public class RawMediaFrameWritable : RawMediaFrame
+public sealed class RawMediaFrameWritable : RawMediaFrame
 {
     /// <summary>
     /// The read-only memory blocks containing the frame data, same as Data but mutable.
@@ -13,22 +13,24 @@ public class RawMediaFrameWritable : RawMediaFrame
     /// <summary>
     /// The byte arrays rented from the shared array pool.
     /// </summary>
-    private readonly List<byte[]> _arrayList = [];
-
-    private static List<ReadOnlyMemory<byte>> NewDataList() => [with(1)];
+    private readonly List<byte[]> _arrayList = [with(1)];
 
     /// <remarks>
     /// Contructor used by the rent/take pattern, of the parsers' own: its lists, and the frames disposed kept to be filled again.
     /// </remarks>
-    public RawMediaFrameWritable() : base(NewDataList(), [])
+    public RawMediaFrameWritable() : this([with(1)])
     {
-        // Reference the same object than Data, we known it's a list because we just created it.
-        _dataList = (Data as List<ReadOnlyMemory<byte>>)!;
+    }
+
+    // private just to be able to pass the datalist to the base constructor and keep a reference.
+    private RawMediaFrameWritable(List<ReadOnlyMemory<byte>> datalist) : base(datalist, [])
+    {
+        _dataList = datalist;
     }
 
     internal void RestoreWithTimestamps(uint rtpTimestamp, DateTime clockTimestamp)
     {
-        Restore();
+        disposedValue = false;
         _rtpTimestamp = rtpTimestamp;
         _clockTimestamp = clockTimestamp;
     }
@@ -40,6 +42,8 @@ public class RawMediaFrameWritable : RawMediaFrame
     /// <returns>A writable span over the added buffer.</returns>
     public Span<byte> AddBuffer(int size)
     {
+        ObjectDisposedException.ThrowIf(disposedValue, this);
+
         var array = ArrayPool<byte>.Shared.Rent(size);
         var memory = array.AsMemory(0, size);
         _dataList.Add(memory);
@@ -49,6 +53,11 @@ public class RawMediaFrameWritable : RawMediaFrame
 
     protected override void Dispose(bool disposing)
     {
+        if(disposedValue)
+        {
+            return;
+        }
+
         if (disposing)
         {
             foreach (var array in _arrayList)
@@ -59,7 +68,6 @@ public class RawMediaFrameWritable : RawMediaFrame
             _dataList.Clear();
             RawMediaFramePool.Return(this);
         }
-
-        base.Dispose(disposing);
+        disposedValue = true;
     }
 }

@@ -7,7 +7,7 @@ using System.Linq;
 
 public class RawMediaFrame : IDisposable
 {
-    private bool disposedValue;
+    protected bool disposedValue;
     private readonly IEnumerable<IMemoryOwner<byte>> _owners;
     protected DateTime _clockTimestamp;
     protected uint _rtpTimestamp;
@@ -43,28 +43,25 @@ public class RawMediaFrame : IDisposable
     protected virtual void Dispose(bool disposing)
     {
         // the one empty frame is shared: never disposed
-        if (!disposedValue && !ReferenceEquals(this, Empty))
+        if (disposedValue || ReferenceEquals(this, Empty))
         {
-            if (disposing)
-            {
-                foreach (var owner in _owners)
-                {
-                    owner.Dispose();
-                }
-            }
-            disposedValue = true;
+            return;
         }
+
+        if (disposing)
+        {
+            foreach (var owner in _owners)
+            {
+                owner.Dispose();
+            }
+        }
+        disposedValue = true;
     }
 
     public void Dispose()
     {
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
-    }
-
-    protected void Restore()
-    {
-        disposedValue = false;
     }
 
     public static RawMediaFrame Empty { get; } = new([], []) { RtpTimestamp = 0, ClockTimestamp = DateTime.MinValue };
