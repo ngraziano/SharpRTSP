@@ -114,9 +114,6 @@ public class AACPayload : IPayloadProcessor
         // Part 2 - Access Unit Auxiliary Data Length + Data (not used in AAC High Bitrate)
         // Part 3 - Access Unit Audio Data
 
-        // The rest of the RTP packet is the AMR data
-        // the parser's own lists, copied into the frame
-
         int position = 0;
         var rtpPayload = packet.Payload;
 

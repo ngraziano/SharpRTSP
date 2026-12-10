@@ -6,10 +6,9 @@ using Rtsp.Onvif;
 using System;
 using System.IO;
 
-// This class handles the AV1 Payload
-// It has methods to parse parameters in the SDP
-// It has methods to process the RTP Payload
-
+/// <summary>
+/// Extract AV1 Payload from RTP packets
+/// </summary>
 public class AV1Payload : IPayloadProcessor
 {
     private readonly ILogger _logger;
@@ -150,8 +149,6 @@ public class AV1Payload : IPayloadProcessor
                 obuSpan = PrepareNewObu(obuLength);
                 fragmentedObu.GetBuffer().AsSpan()[..obuLength].CopyTo(obuSpan);
             }
-
-            //Log.Trace($"OBU {obuType}, payload: {Utilities.ToHexString(obuSpan.ToArray())}");
         }
 
         // reset buffer
@@ -174,8 +171,7 @@ public class AV1Payload : IPayloadProcessor
             return RawMediaFrame.Empty;
         }
 
-        // End Marker is set return the list of OBUs
-        // clone list of nalUnits and owners
+        // End Marker is set return the extracted OBUs
         var frame = _currentFrame;
         _currentFrame = null;
         return frame;

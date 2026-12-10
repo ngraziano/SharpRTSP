@@ -6,9 +6,6 @@ using System;
 using System.Buffers.Binary;
 
 
-// This class handles the H265 Payload
-// It has methods to parse parameters in the SDP
-// It has methods to process the RTP Payload
 
 // By Roger Hardiman, RJH Technical Consultancy Ltd
 public class H265Payload : NalBasedPayloadProcessor
@@ -104,12 +101,10 @@ public class H265Payload : NalBasedPayloadProcessor
         if (fu_header_s == 1)
         {
             // Start of Fragment.
-            // Initiise the fragmented_nal byte array
-
             // Empty the stream
             fragmentedNal.SetLength(0);
 
-            // Reconstrut the NAL header from the rtp_payload_header, replacing the Type with FU Type
+            // Reconstruct the NAL header from the rtp_payload_header, replacing the Type with FU Type
             int nal_header = payloadHeader & 0x81FF; // strip out existing 'type'
             nal_header |= fu_header_type << 9;
             fragmentedNal.WriteByte((byte)(nal_header >> 8 & 0xFF));
