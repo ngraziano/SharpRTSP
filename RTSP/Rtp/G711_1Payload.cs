@@ -1,6 +1,5 @@
 ﻿using Rtsp.Onvif;
 using System;
-using System.Collections.Generic;
 
 namespace Rtsp.Rtp
 {
@@ -9,13 +8,6 @@ namespace Rtsp.Rtp
     /// </summary>
     public class G711_1Payload : IPayloadProcessor
     {
-        private readonly List<ReadOnlyMemory<byte>> _audioData = [];
-        private readonly List<byte[]> _arrays = [];
-
-        public G711_1Payload()
-        {
-        }
-
         public RawMediaFrame ProcessPacket(RtpPacket packet)
         {
             // Look at the Header. This tells us the G711 mode being used
@@ -42,25 +34,19 @@ namespace Rtsp.Rtp
                 return RawMediaFrame.Empty;
             }
 
-            // the parser's own lists, copied into the frame
-            var audioDatas = _audioData;
-            audioDatas.Clear();
-            _arrays.Clear();
+            var frame = RawMediaFramePool.Rent(packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
 
             // Extract each audio frame and place in the audio_data List
             int frame_start = 1; // starts just after the MI header
             while (frame_start + sizeOfOneFrame < rtpPayload.Length)
             {
                 // Return just the basic u-Law or A-Law audio (the Layer 0 audio)
-                var memory = RawMediaFrame.RentBuffer(40, _arrays);
+                var data = frame.AddBuffer(40);
                 // only copy the Layer 0 data (the first 40 bytes)
-                rtpPayload[frame_start..(frame_start + 40)].CopyTo(memory.Span);
-                audioDatas.Add(memory);
+                rtpPayload[frame_start..(frame_start + 40)].CopyTo(data);
                 frame_start += sizeOfOneFrame;
             }
-            var frame = RawMediaFrame.Rent(audioDatas, _arrays, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
-            audioDatas.Clear();
-            _arrays.Clear();
+
             return frame;
         }
     }
