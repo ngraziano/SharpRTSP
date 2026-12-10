@@ -2,17 +2,10 @@
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Rtsp.Onvif;
 using System;
 using System.Buffers.Binary;
-using System.IO;
 
-
-// This class handles the H266 Payload
-// It has methods to parse parameters in the SDP
-// It has methods to process the RTP Payload
-
-public class H266Payload : IPayloadProcessor
+public class H266Payload : NalBasedPayloadProcessor
 {
     private readonly ILogger _logger;
 
@@ -23,14 +16,8 @@ public class H266Payload : IPayloadProcessor
 
     private readonly bool hasDonl;
 
-    private RawMediaFrameWritable? _currentFrame;
-    // used to concatenate fragmented NALs where NALs are split over RTP packets
-    private readonly MemoryStream fragmentedNal = new();
-
-    private DateTime _timestamp;
-
     // Constructor
-    public H266Payload(bool hasDonl, ILogger<H266Payload>? logger = null)
+    public H266Payload(bool hasDonl, ILogger<H266Payload>? logger = null) : base(logger)
     {
         this.hasDonl = hasDonl;
 
@@ -41,7 +28,7 @@ public class H266Payload : IPayloadProcessor
     /// Process a RTP Frame and extract the NAL and add it to the list.
     /// </summary>
     /// <param name="payload">An RTP packer</param>
-    private void ProcessRTPFrame(ReadOnlySpan<byte> payload)
+    protected override void ProcessRTPFrame(ReadOnlySpan<byte> payload)
     {
         // Examine the first two bytes of the RTP data, the Payload Header
         // F (Forbidden Bit),
@@ -184,37 +171,4 @@ public class H266Payload : IPayloadProcessor
         }
     }
 
-    private Span<byte> PrepareNewNal(int sizeWitoutHeader)
-    {
-        var data = _currentFrame!.AddBuffer(sizeWitoutHeader + 4);
-        // Add the NAL start code 00 00 00 01
-        data[0] = 0;
-        data[1] = 0;
-        data[2] = 0;
-        data[3] = 1;
-        return data[4..];
-    }
-
-    public RawMediaFrame ProcessPacket(RtpPacket packet)
-    {
-        if (packet.Extension.Length > 0)
-        {
-            _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
-        }
-
-        _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
-
-        ProcessRTPFrame(packet.Payload);
-
-        if (!packet.IsMarker)
-        {
-            // we don't have a frame yet. Keep accumulating RTP packets
-            return RawMediaFrame.Empty;
-        }
-
-        // End Marker is set return the list of NALs
-        var frame = _currentFrame;
-        _currentFrame = null;
-        return frame;
-    }
 }
