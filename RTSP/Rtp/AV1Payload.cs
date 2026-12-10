@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Rtsp.Onvif;
 using System;
-using System.Collections.Generic;
 using System.IO;
 
 namespace Rtsp.Rtp
@@ -16,9 +15,7 @@ namespace Rtsp.Rtp
         private readonly ILogger _logger;
 
         // AV1 structure.
-
-        private readonly List<ReadOnlyMemory<byte>> obus = [];
-        private readonly List<byte[]> arrays = [];
+        private RawMediaFrameWritable? _currentFrame;
 
         private readonly MemoryStream fragmentedObu = new();
         private DateTime _timestamp;
@@ -168,6 +165,7 @@ namespace Rtsp.Rtp
                 _timestamp = RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _);
             }
 
+            _currentFrame ??= RawMediaFramePool.Rent(packet.Timestamp, _timestamp);
             ProcessRTPFrame(packet.Payload);
 
             if (!packet.IsMarker)
@@ -178,17 +176,14 @@ namespace Rtsp.Rtp
 
             // End Marker is set return the list of OBUs
             // clone list of nalUnits and owners
-            var result = RawMediaFrame.Rent(obus, arrays, packet.Timestamp, _timestamp);
-            obus.Clear();
-            arrays.Clear();
-            return result;
+            var frame = _currentFrame;
+            _currentFrame = null;
+            return frame;
         }
 
         private Span<byte> PrepareNewObu(int size)
         {
-            var memory = RawMediaFrame.RentBuffer(size, arrays);
-            obus.Add(memory);
-            return memory.Span;
+            return _currentFrame!.AddBuffer(size);
         }
 
         public int ReadLeb128(ReadOnlySpan<byte> source, int index, out int value)

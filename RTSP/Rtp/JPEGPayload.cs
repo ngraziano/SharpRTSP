@@ -2,7 +2,6 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.IO;
 
 namespace Rtsp.Rtp
@@ -68,11 +67,12 @@ namespace Rtsp.Rtp
                 return RawMediaFrame.Empty;
             }
             // End Marker is set. The frame is complete
+            var frame = RawMediaFramePool.Rent(packet.Timestamp, _timestamp ?? DateTime.MinValue);
             var length = (int)_frameStream.Length;
-            var memory = RawMediaFrame.RentBuffer(length, out byte[]? array);
-            _frameStream.GetBuffer().AsSpan()[..length].CopyTo(memory.Span);
+            var data = frame.AddBuffer(length);
+            _frameStream.GetBuffer().AsSpan()[..length].CopyTo(data);
             _frameStream.SetLength(0);
-            return RawMediaFrame.Rent(memory, array, packet.Timestamp, _timestamp ?? DateTime.MinValue);
+            return frame;
         }
 
         private bool ProcessJPEGRTPFrame(ReadOnlySpan<byte> payload)

@@ -8,11 +8,6 @@ namespace Rtsp.Rtp
     /// </summary>
     public class AMRPayload : IPayloadProcessor
     {
-
-        public AMRPayload()
-        {
-        }
-
         public RawMediaFrame ProcessPacket(RtpPacket packet)
         {
             // TODO check the RFC to handle the different modes
@@ -25,12 +20,14 @@ namespace Rtsp.Rtp
             }
             // byte payloadHeader = payload[0];
 
-            int lenght = packet.PayloadSize - 1;
-            var memory = RawMediaFrame.RentBuffer(lenght, out byte[]? array);
-            // The rest of the RTP packet is the AMR data
-            packet.Payload[1..].CopyTo(memory.Span);
+            var frame = RawMediaFramePool.Rent(packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
 
-            return RawMediaFrame.Rent(memory, array, packet.Timestamp, RtpPacketOnvifUtils.ProcessRTPTimestampExtension(packet.Extension, headerPosition: out _));
+            int length = packet.PayloadSize - 1;
+            var data = frame.AddBuffer(length);
+            // The rest of the RTP packet is the AMR data
+            packet.Payload[1..].CopyTo(data);
+
+            return frame;
         }
     }
 }
