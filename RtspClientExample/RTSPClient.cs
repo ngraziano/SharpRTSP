@@ -283,7 +283,8 @@ class RTSPClient
         // Connect a RTSP Listener to the RTSP Socket (or other Stream) to send RTSP messages and listen for RTSP replies
         rtspClient = new RtspListener(rtspSocket, _loggerFactory.CreateLogger<RtspListener>())
         {
-            AutoReconnect = false
+            AutoReconnect = false,
+            ReuseDataMessages = true,
         };
 
         rtspClient.MessageReceived += RtspMessageReceived;

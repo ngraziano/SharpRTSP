@@ -29,8 +29,16 @@ namespace RtspClientExample
                 builder
                     .AddFilter("Microsoft", LogLevel.Warning)
                     .AddFilter("System", LogLevel.Warning)
+#if DEBUG
                     .AddFilter("RtspClientExample", LogLevel.Debug)
-                    .AddFilter("Rtsp", LogLevel.Debug)
+                    .AddFilter("Rtsp", LogLevel.Debug  )
+                    .AddFilter("Main", LogLevel.Debug)
+#else
+                    .AddFilter("RtspClientExample", LogLevel.Information)
+                    .AddFilter("Rtsp", LogLevel.Warning)
+                    .AddFilter("Main", LogLevel.Information)
+#endif
+
                     .AddSimpleConsole(o =>
                     {
                         o.SingleLine = true;
@@ -325,7 +333,7 @@ namespace RtspClientExample
                     {
                         var nalUnit = nalUnitMem.Span;
                         // Output some H264 stream information
-                        if (nalUnit.Length > 5)
+                        if (nalUnit.Length > 5 && logger.IsEnabled(LogLevel.Debug))
                         {
                             int nal_unit_type = (nalUnit[4] >> 1) & 0x3F;
                             string description = nal_unit_type switch
@@ -338,7 +346,7 @@ namespace RtspClientExample
                                 39 => "SEI NAL",
                                 _ => "OTHER NAL",
                             };
-                            logger.LogInformation("NAL Type = {nal_unit_type} {description}", nal_unit_type, description);
+                            logger.LogDebug("NAL Type = {nal_unit_type} {description}", nal_unit_type, description);
                         }
                         fs_v.Write(nalUnit);
                     }
@@ -367,7 +375,7 @@ namespace RtspClientExample
                 {
                     var nalUnit = nalUnitMem.Span;
                     // Output some H264 stream information
-                    if (nalUnit.Length > 5)
+                    if (nalUnit.Length > 5 && logger.IsEnabled(LogLevel.Debug))
                     {
                         int nal_ref_idc = (nalUnit[4] >> 5) & 0x03;
                         int nal_unit_type = nalUnit[4] & 0x1F;
@@ -381,7 +389,7 @@ namespace RtspClientExample
                             9 => "ACCESS UNIT DELIMITER NAL",
                             _ => "OTHER NAL",
                         };
-                        logger.LogInformation("NAL Ref = {nal_ref_idc} NAL Type = {nal_unit_type} {description}", nal_ref_idc, nal_unit_type, description);
+                        logger.LogDebug("NAL Ref = {nal_ref_idc} NAL Type = {nal_unit_type} {description}", nal_ref_idc, nal_unit_type, description);
                     }
                     fs_v.Write(nalUnit);
                 }
