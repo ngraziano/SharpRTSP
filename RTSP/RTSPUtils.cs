@@ -7,7 +7,7 @@ using System.Net.Security;
 public static class RtspUtils
 {
     /// <summary>
-    /// Registers the rtsp scheùe for uri.
+    /// Registers the rtsp scheme for uri.
     /// </summary>
     public static void RegisterUri()
     {

@@ -40,7 +40,7 @@ public partial class RtspListener : IDisposable
     /// </summary>
     public bool ReuseDataMessages { get; set; }
 
-    private CancellationTokenSource? _cancelationTokenSource;
+    private CancellationTokenSource? _cancellationTokenSource;
     private Task? _mainTask;
     private Stream _stream;
     private readonly SemaphoreSlim writeSemaphoreSlim = new(1, 1);
@@ -83,10 +83,10 @@ public partial class RtspListener : IDisposable
     /// </summary>
     public void Start()
     {
-        _cancelationTokenSource = new();
+        _cancellationTokenSource = new();
         _mainTask = Task.Factory.StartNew(
-            async () => await DoJobAsync(_cancelationTokenSource.Token).ConfigureAwait(false),
-            _cancelationTokenSource.Token,
+            async () => await DoJobAsync(_cancellationTokenSource.Token).ConfigureAwait(false),
+            _cancellationTokenSource.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Current);
     }
@@ -99,7 +99,7 @@ public partial class RtspListener : IDisposable
         // brutally  close the TCP socket....
         // I hope the teardown was sent elsewhere
         _transport.Close();
-        _cancelationTokenSource?.Cancel();
+        _cancellationTokenSource?.Cancel();
     }
 
     /// <summary>
@@ -268,17 +268,6 @@ public partial class RtspListener : IDisposable
         }
 
         _logger.LogDebug("Connection Close");
-    }
-
-    [Serializable]
-    private enum ReadingState
-    {
-        NewCommand,
-        Headers,
-        Data,
-        End,
-        InterleavedData,
-        MoreInterleavedData,
     }
 
     /// <summary>
@@ -511,7 +500,7 @@ bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : En
         if (frame.Length > 0xFFFF)
             throw new ArgumentException("frame too large", nameof(frame));
 
-        if (_cancelationTokenSource is null)
+        if (_cancellationTokenSource is null)
             throw new InvalidOperationException("Listener is not started");
         Contract.EndContractBlock();
 
@@ -532,10 +521,10 @@ bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : En
         data[2] = (byte)((frame.Length & 0xFF00) >> 8);
         data[3] = (byte)(frame.Length & 0x00FF);
         frame.CopyTo(data.AsMemory(4));
-        await writeSemaphoreSlim.WaitAsync(_cancelationTokenSource.Token).ConfigureAwait(false);
+        await writeSemaphoreSlim.WaitAsync(_cancellationTokenSource.Token).ConfigureAwait(false);
         try
         {
-            await _stream.WriteAsync(data.AsMemory(0, packetLength), _cancelationTokenSource.Token)
+            await _stream.WriteAsync(data.AsMemory(0, packetLength), _cancellationTokenSource.Token)
                 .ConfigureAwait(false);
         }
         finally
@@ -653,9 +642,6 @@ bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : En
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Send Message\n {message}")]
     private partial void LogSendMessage(RtspMessage message);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Readen {byteReaden} byte of data")]
-    private partial void LogByteReaden(int byteReaden);
 
     #region IDisposable Membres
 
