@@ -123,6 +123,32 @@ namespace Rtsp.Messages.Tests
         }
 
         [Test]
+        public void ParseHandlesIndexedParametersAndNumericWhitespace()
+        {
+            RtspTransport transport = RtspTransport.Parse("RTP/AVP/TCP;destination=ignored=extra;source=source;ttl= 12 ;interleaved=3-4-5;mode=RECORD");
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(transport.Destination, Is.Null);
+                Assert.That(transport.Source, Is.EqualTo("source"));
+                Assert.That(transport.TTL, Is.EqualTo(12));
+                Assert.That(transport.Interleaved?.First, Is.EqualTo(3));
+                Assert.That(transport.Interleaved?.Second, Is.EqualTo(4));
+                Assert.That(transport.Mode, Is.EqualTo("RECORD"));
+            }
+        }
+
+        [Test]
+        public void ParseParameterNamesIgnoreCase()
+        {
+            RtspTransport transport = RtspTransport.Parse("RTP/AVP;uNiCaSt;client_port=5000-5001");
+
+            Assert.That(transport.IsMulticast, Is.False);
+            Assert.That(transport.ClientPort?.First, Is.EqualTo(5000));
+            Assert.That(transport.ClientPort?.Second, Is.EqualTo(5001));
+        }
+
+        [Test]
         public void ToStringTCP()
         {
             RtspTransport transport = new()
