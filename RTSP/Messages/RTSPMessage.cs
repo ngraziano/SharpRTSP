@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using static Rtsp.Messages.RtspHeaderNames;
 
 public partial class RtspMessage : RtspChunk
 {
@@ -158,8 +159,8 @@ public partial class RtspMessage : RtspChunk
     /// </summary>
     public void InitialiseDataFromContentLength()
     {
-        if (!(Headers.ContainsKey("Content-Length")
-              && int.TryParse(Headers["Content-Length"], NumberStyles.Integer, CultureInfo.InvariantCulture,
+        if (!(Headers.ContainsKey(ContentLength)
+              && int.TryParse(Headers[ContentLength], NumberStyles.Integer, CultureInfo.InvariantCulture,
                   out int dataLength)))
         {
             dataLength = 0;
@@ -181,11 +182,11 @@ public partial class RtspMessage : RtspChunk
     {
         if (!Data.IsEmpty)
         {
-            Headers["Content-Length"] = Data.Length.ToString(CultureInfo.InvariantCulture);
+            Headers[ContentLength] = Data.Length.ToString(CultureInfo.InvariantCulture);
         }
         else
         {
-            Headers.Remove("Content-Length");
+            Headers.Remove(ContentLength);
         }
     }
 
