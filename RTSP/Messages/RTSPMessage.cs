@@ -3,7 +3,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
-using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -204,8 +203,6 @@ public partial class RtspMessage : RtspChunk
         {
             throw new ArgumentException("Stream CanWrite == false, can't send message to it", nameof(stream));
         }
-
-        Contract.EndContractBlock();
 
         AdjustContentLength();
 

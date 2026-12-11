@@ -8,7 +8,6 @@ using System;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Diagnostics.Contracts;
 using System.IO;
 using System.IO.Pipelines;
 using System.Net;
@@ -279,7 +278,6 @@ public partial class RtspListener : IDisposable
     {
         if (message == null)
             throw new ArgumentNullException(nameof(message));
-        Contract.EndContractBlock();
 
         if (!_transport.Connected)
         {
@@ -502,7 +500,6 @@ bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : En
 
         if (_cancellationTokenSource is null)
             throw new InvalidOperationException("Listener is not started");
-        Contract.EndContractBlock();
 
         if (!_transport.Connected)
         {
@@ -544,7 +541,6 @@ bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : En
     {
         if (frame.Length > 0xFFFF)
             throw new ArgumentException("frame too large", nameof(frame));
-        Contract.EndContractBlock();
 
         if (!_transport.Connected)
         {

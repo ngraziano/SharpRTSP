@@ -1,7 +1,6 @@
 ﻿namespace Rtsp.Messages;
 
 using System;
-using System.Diagnostics.Contracts;
 using System.Globalization;
 
 /// <summary>
@@ -50,7 +49,7 @@ public class PortCouple
     /// Gets a value indicating whether this instance has second port.
     /// </summary>
     /// <value>
-    /// 	<see langword="keyword" >true</see> if this instance has second port; otherwise, <see langword="keyword" >false</see>.
+    /// 	<see langword="true"/> if this instance has second port; otherwise, <see langword="false"/>.
     /// </value>
     public bool IsSecondPortPresent => Second != 0;
 
@@ -59,12 +58,11 @@ public class PortCouple
     /// </summary>
     /// <param name="stringValue">A string value.</param>
     /// <returns>The port couple</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="stringValue"/> is <see langword="keyword" >null</see>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="stringValue"/> is <see langword="null"/>.</exception>
     public static PortCouple Parse(string stringValue)
     {
         if (stringValue == null)
             throw new ArgumentNullException(nameof(stringValue));
-        Contract.Requires(!string.IsNullOrEmpty(stringValue));
 
         var values = stringValue.Split('-');
 

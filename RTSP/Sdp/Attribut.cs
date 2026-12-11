@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics.Contracts;
 
 namespace Rtsp.Sdp
 {
@@ -29,7 +28,6 @@ namespace Rtsp.Sdp
         {
             if (value == null)
                 throw new ArgumentNullException(nameof(value));
-            Contract.EndContractBlock();
 
             var listValues = value.Split(':', 2);
 

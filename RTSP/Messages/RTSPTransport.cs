@@ -1,7 +1,6 @@
 ﻿namespace Rtsp.Messages;
 
 using System;
-using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Text;
 
@@ -168,7 +167,6 @@ mode                =    <"> *Method <"> | Method
     {
         if (aTransportString is null)
             throw new ArgumentNullException(nameof(aTransportString));
-        Contract.EndContractBlock();
 
         var returnValue = new RtspTransport();
 
