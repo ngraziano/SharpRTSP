@@ -61,18 +61,20 @@ public class PortCouple
     /// <exception cref="ArgumentNullException"><paramref name="stringValue"/> is <see langword="null"/>.</exception>
     public static PortCouple Parse(string stringValue)
     {
-        if (stringValue == null)
-            throw new ArgumentNullException(nameof(stringValue));
+        ArgumentNullException.ThrowIfNull(stringValue);
 
-        var values = stringValue.Split('-');
+        var valuesSpan = stringValue.AsSpan();
+        // a third part to take garbage if there is more than two values and ignore it
+        Span<Range> parts = stackalloc Range[3];
+        var values = valuesSpan.Split(parts, '-');
 
-        _ = int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int tempValue);
+        _ = int.TryParse(valuesSpan[parts[0]], NumberStyles.Integer, CultureInfo.InvariantCulture, out int tempValue);
         PortCouple result = new(tempValue);
 
         tempValue = 0;
-        if (values.Length > 1)
+        if (values > 1)
         {
-            _ = int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out tempValue);
+            _ = int.TryParse(valuesSpan[parts[1]], NumberStyles.Integer, CultureInfo.InvariantCulture, out tempValue);
 
             // this check is needed because some Hanwha's nvr returns a 1-1 as interleaved string, resulting in a 1-1 port couple
             // will set up ports as 1-0

@@ -145,16 +145,20 @@ public class RtspResponse : RtspMessage
             if (!Headers.TryGetValue(RtspHeaderNames.Session, out var sessionString) || sessionString == null)
                 return DEFAULT_TIMEOUT;
 
-            var parts = sessionString.Split(';');
-            if (parts.Length < 2) return DEFAULT_TIMEOUT;
+            Span<Range> parts = stackalloc Range[2];
+            var sessionSpan = sessionString.AsSpan();
+            var nbParts = sessionSpan.Split(parts, ';');
+            if (nbParts < 2) return DEFAULT_TIMEOUT;
 
-            var subParts = parts[1].Split('=');
-            if (subParts.Length < 2 || !string.Equals(subParts[0], "TIMEOUT", StringComparison.InvariantCultureIgnoreCase))
+            Span<Range> subParts = stackalloc Range[2];
+            var subSpan = sessionSpan[parts[1]];
+            var nbSubParts = subSpan.Split(subParts, '=');
+            if (nbSubParts < 2 || !subSpan[subParts[0]].Trim().Equals("TIMEOUT", StringComparison.InvariantCultureIgnoreCase))
             {
                 return DEFAULT_TIMEOUT;
             }
 
-            return !int.TryParse(subParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture,
+            return !int.TryParse(subSpan[subParts[1]], NumberStyles.Integer, CultureInfo.InvariantCulture,
                 out var returnValue)
                 ? DEFAULT_TIMEOUT
                 : returnValue;
