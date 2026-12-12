@@ -5,7 +5,7 @@ using System;
 /// <summary>
 /// Class which represent each message exchanged on Rtsp socket.
 /// </summary>
-public abstract class RtspChunk : ICloneable
+public closed class RtspChunk : ICloneable
 {
     /// <summary>
     /// Gets or sets the data associate with the message.
