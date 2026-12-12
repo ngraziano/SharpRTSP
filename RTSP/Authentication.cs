@@ -69,12 +69,12 @@ public abstract class Authentication
             }
             else if (header[i] == ',' && !inQuotes)
             {
-                parts.Add(header.Substring(start, i - start));
+                parts.Add(header[start..i]);
                 start = i + 1;
             }
         }
 
-        parts.Add(header.Substring(start));
+        parts.Add(header[start..]);
 
         List<string> challenges = [];
         foreach (string raw in parts)
@@ -86,8 +86,8 @@ public abstract class Authentication
             }
 
             // "Scheme param=..." starts a challenge, "name=value" continues the previous one
-            int space = part.IndexOf(' ');
-            int equals = part.IndexOf('=');
+            int space = part.IndexOf(' ', StringComparison.Ordinal);
+            int equals = part.IndexOf('=', StringComparison.Ordinal);
             bool startsChallenge = challenges.Count == 0 || equals == -1 || (space != -1 && space < equals);
             if (startsChallenge)
             {
@@ -104,8 +104,7 @@ public abstract class Authentication
 
     private static Authentication? CreateFromChallenge(NetworkCredential credential, string authenticateHeader)
     {
-        authenticateHeader = authenticateHeader ??
-                             throw new ArgumentNullException(nameof(authenticateHeader));
+        ArgumentNullException.ThrowIfNull(authenticateHeader);
 
         if (authenticateHeader.StartsWith("Basic", StringComparison.OrdinalIgnoreCase))
         {
@@ -166,7 +165,7 @@ public abstract class Authentication
         int parameterStartOffset = 0;
         while (parameterStartOffset < parameters.Length)
         {
-            int equalsSignIndex = parameters.IndexOf('=', parameterStartOffset);
+            int equalsSignIndex = parameters.IndexOf('=', parameterStartOffset, StringComparison.Ordinal);
 
             if (equalsSignIndex == -1)
             {
@@ -200,7 +199,7 @@ public abstract class Authentication
 
             if (parameters[nonSpaceIndex] == '\"')
             {
-                parameterValueStartPos = parameters.IndexOf('\"', equalsSignIndex);
+                parameterValueStartPos = parameters.IndexOf('\"', equalsSignIndex, StringComparison.Ordinal);
 
                 if (parameterValueStartPos == -1)
                 {
@@ -209,14 +208,14 @@ public abstract class Authentication
 
                 ++parameterValueStartPos;
 
-                parameterValueEndPos = parameters.IndexOf('\"', parameterValueStartPos);
+                parameterValueEndPos = parameters.IndexOf('\"', parameterValueStartPos, StringComparison.Ordinal);
 
                 if (parameterValueEndPos == -1)
                 {
                     break;
                 }
 
-                commaIndex = parameters.IndexOf(',', parameterValueEndPos + 1);
+                commaIndex = parameters.IndexOf(',', parameterValueEndPos + 1, StringComparison.Ordinal);
 
                 parameterStartOffset = commaIndex != -1 ? ++commaIndex : parameters.Length;
             }
@@ -224,7 +223,7 @@ public abstract class Authentication
             {
                 parameterValueStartPos = nonSpaceIndex;
 
-                commaIndex = parameters.IndexOf(',', ++nonSpaceIndex);
+                commaIndex = parameters.IndexOf(',', ++nonSpaceIndex, StringComparison.Ordinal);
 
                 if (commaIndex != -1)
                 {

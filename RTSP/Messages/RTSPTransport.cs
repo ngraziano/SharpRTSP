@@ -165,8 +165,7 @@ mode                =    <"> *Method <"> | Method
     /// <exception cref="ArgumentNullException"><paramref name="aTransportString"/> is null.</exception>
     public static RtspTransport Parse(string aTransportString)
     {
-        if (aTransportString is null)
-            throw new ArgumentNullException(nameof(aTransportString));
+        ArgumentNullException.ThrowIfNull(aTransportString);
 
         var returnValue = new RtspTransport();
 

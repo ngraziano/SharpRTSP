@@ -78,7 +78,7 @@ public partial class RtspMessage : RtspChunk
     /// <value>The command.</value>
     public string Command
     {
-        get => commandArray is null ? string.Empty : string.Join(" ", commandArray);
+        get => commandArray is null ? string.Empty : string.Join(' ', commandArray);
         set => commandArray = value is null ? [string.Empty] : value.Split(' ', 3);
     }
 
@@ -198,8 +198,7 @@ public partial class RtspMessage : RtspChunk
     /// <exception cref="ArgumentException"><paramref name="stream"/> can't be written.</exception>
     public void SendTo(Stream stream)
     {
-        if (stream is null)
-            throw new ArgumentNullException(nameof(stream));
+        ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanWrite)
         {
             throw new ArgumentException("Stream CanWrite == false, can't send message to it", nameof(stream));

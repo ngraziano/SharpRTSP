@@ -1,8 +1,5 @@
 ﻿[*.cs]
 
-# CA1510: Can't be used in netstandart 2.0
-dotnet_diagnostic.CA1510.severity = silent
-
 # Just because I don't like this rule
 dotnet_diagnostic.IDE0290.severity = silent
 
@@ -12,17 +9,6 @@ MA0051.maximum_statements_per_method = 100
 
 # Only validate the first type in a file
 MA0048.only_validate_first_type = true
-
-# MA0110: Use the Regex source generator
-# Not supported in netstandard 2.0 and 2.1
-# so can't be used in this project
-dotnet_diagnostic.MA0110.severity = none
-
-# not supported in netstandard 2.0
-dotnet_diagnostic.MA0111.severity = none
-
-# not supported in netstandard 2.0
-dotnet_diagnostic.MA0089.severity = none
 
 # not supported in netstandart 2.0
 dotnet_diagnostic.RCS1261.severity = none
