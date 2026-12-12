@@ -22,7 +22,11 @@ namespace RTSP.Tests.Authentication
         private const string authStringPLAY_BadAlg = """
             Digest username="user", realm="SharpRTSPServer", nonce="729461183", uri="rtsp://192.168.26.76:8554/", response="9f6d99e827799b23b273aaf62f7eea84a720e25a205284a921f0d9aa14621dcc", algorithm="BADVALUE"
             """;
-        
+
+        private const string authStringPLAY_MD5_nouser = """
+            Digest realm="SharpRTSPServer", nonce="556284985", uri="rtsp://192.168.26.76:8554/", response="f3ce799d94cb45e14bf59e57cd41c749"
+            """;
+
         private const string realm = "SharpRTSPServer";
         private const string qop = "";
 
@@ -103,6 +107,19 @@ namespace RTSP.Tests.Authentication
 
             Assert.That(result, Does.Contain("algorithm"));
             Assert.That(result, Does.Contain("SHA-256"));
+        }
+
+        [Test]
+        public void IsValid_MD5_No_Username()
+        {
+            var message = new RtspRequestPlay();
+            message.Headers.Add("Authorization", authStringPLAY_MD5_nouser);
+
+            string nonce = "556284985";
+            var testObject = new AuthenticationDigest(new NetworkCredential("user", "password", realm), realm, nonce, qop, AuthenticationDigest.HashAlgorithm.MD5);
+            var result = testObject.IsValid(message);
+
+            Assert.That(result, Is.False);
         }
 
     }

@@ -94,6 +94,6 @@ public class PortCouple
     /// </returns>
     public override string ToString()
     {
-        return IsSecondPortPresent ? FormattableString.Invariant($"{First}-{Second}") : First.ToString(CultureInfo.InvariantCulture);
+        return IsSecondPortPresent ? string.Create(CultureInfo.InvariantCulture, $"{First}-{Second}") : First.ToString(CultureInfo.InvariantCulture);
     }
 }

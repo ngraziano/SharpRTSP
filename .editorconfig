@@ -17,6 +17,9 @@ dotnet_diagnostic.RCS1261.severity = none
 # TODO will not be fix soon so reduce the warning level
 dotnet_diagnostic.MA0026.severity = suggestion
 
+# IDE0161: Convert to file-scoped namespace
+csharp_style_namespace_declarations = file_scoped:warning
+
 [*.csproj]
 
 indent_size = 2
