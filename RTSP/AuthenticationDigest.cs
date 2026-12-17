@@ -46,6 +46,9 @@ public class AuthenticationDigest : Authentication
 
         // algorithm defaults to MD5 (some clients may not expect an algorithm=MD5 parameter
         if (_algorithm == HashAlgorithm.SHA256) result += $", algorithm=SHA-256";
+
+        if(!string.IsNullOrEmpty(_qop)) throw new NotSupportedException("qop is not supported");
+
         return result;
     }
 
@@ -81,6 +84,8 @@ public class AuthenticationDigest : Authentication
     }
     public override bool IsValid(RtspRequest receivedMessage)
     {
+        if(!string.IsNullOrEmpty(_qop)) throw new NotSupportedException("qop is not supported");
+
         string? authorization = receivedMessage.Headers["Authorization"];
 
         // Check Username, URI, Nonce and the MD5 hashed Response
