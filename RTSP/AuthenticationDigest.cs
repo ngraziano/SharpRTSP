@@ -39,9 +39,10 @@ public class AuthenticationDigest : Authentication
         _algorithm = algorithm;
     }
 
+
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.AddAuthenticateHeader instead")]
     public override string GetServerResponse()
     {
-        //TODO implement correctly
         string result = $"Digest realm=\"{_realm}\", nonce=\"{_nonce}\"";
 
         // algorithm defaults to MD5 (some clients may not expect an algorithm=MD5 parameter
@@ -82,6 +83,8 @@ public class AuthenticationDigest : Authentication
 
         return sb.ToString();
     }
+
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.Validate instead")]
     public override bool IsValid(RtspRequest receivedMessage)
     {
         if(!string.IsNullOrEmpty(_qop)) throw new NotSupportedException("qop is not supported");

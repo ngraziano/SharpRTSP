@@ -22,12 +22,14 @@ public class AuthenticationBasic : Authentication
         string usernamePasswordHash = $"{Credentials.UserName}:{Credentials.Password}";
         return AUTHENTICATION_PREFIX + Convert.ToBase64String(Encoding.UTF8.GetBytes(usernamePasswordHash));
     }
-
+    
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.AddAuthenticateHeader instead")]
     public override string GetServerResponse()
     {
         return $"{AUTHENTICATION_PREFIX}realm=\"{_realm}\"";
     }
 
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.Validate instead")]
     public override bool IsValid(RtspRequest receivedMessage)
     {
         string? authorization = receivedMessage.Headers["Authorization"];

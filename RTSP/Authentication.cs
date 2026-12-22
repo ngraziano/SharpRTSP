@@ -15,8 +15,10 @@ public abstract class Authentication
         Credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
     }
 
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.AddAuthenticateHeader instead")]
     public abstract string GetServerResponse();
     public abstract string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes);
+    [Obsolete("Use Rtsp.AuthenticationUtils.IServerAuthentication.Validate instead")]
     public abstract bool IsValid(RtspRequest receivedMessage);
 
     public static Authentication Create(NetworkCredential credential, string authenticateHeader)

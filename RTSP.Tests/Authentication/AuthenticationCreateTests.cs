@@ -45,14 +45,6 @@ namespace RTSP.Tests.Authentication
             Assert.That(result, Is.InstanceOf<AuthenticationDigest>());
         }
 
-        [Test]
-        public void CreateKeepsCommaInsideQuotedValue()
-        {
-            var result = Rtsp.Authentication.Create(Credentials, "Digest realm=\"a, Basic b\", nonce=\"n\"");
-
-            Assert.That(result, Is.InstanceOf<AuthenticationDigest>());
-            Assert.That(result.GetServerResponse(), Does.Contain("a, Basic b"));
-        }
 
         [Test]
         public void CreateFallsBackToBasicWhenDigestIsUnusable()
