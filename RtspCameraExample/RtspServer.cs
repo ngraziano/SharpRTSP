@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using Rtsp;
+using Rtsp.AuthenticationUtils;
 using Rtsp.Messages;
 using Rtsp.Rtcp;
 using Rtsp.Rtp;
@@ -16,6 +17,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using static Rtsp.AuthenticationUtils.ServerAuthenticationDigest;
 
 namespace RtspCameraExample
 {
@@ -50,8 +52,7 @@ namespace RtspCameraExample
         private readonly List<RTSPConnection> rtspConnectionList = []; // list of RTSP Listeners
 
         int session_handle = 1;
-        private readonly NetworkCredential credential;
-        private readonly Authentication? auth;
+        private readonly IServerAuthentication auth;
 
         private readonly bool _useRTSPS = false;
         private readonly string _pfxFile = "";
@@ -77,20 +78,23 @@ namespace RtspCameraExample
             if (!string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password))
             {
                 const string realm = "SharpRTSPServer";
-                credential = new(username, password);
+                NetworkCredential credential = new(username, password);
                 // The original RFC for Digest Auth used the MD5 Hash Algorithm
                 // There is a newer RFC that allows the SHA-256 Hash Algorithm
                 // Enable SHA-256 for some FIPS setups
                 // There is also an ONVIF "MD5 then SHA-256" which sends two WWW-Autneiticate headers
                 // which is not yet supported.
                 var useSHA256 = false;
-                var algorithm = (useSHA256 ? AuthenticationDigest.HashAlgorithm.SHA256 : AuthenticationDigest.HashAlgorithm.MD5);
-                auth = new AuthenticationDigest(credential, realm, new Random().Next(100000000, 999999999).ToString(), string.Empty, algorithm);
+                // QopMode.Auth is not supported by VLC 
+                var qop = QopMode.None;
+                var algorithm = (useSHA256 ? HashAlgorithm.SHA256 : HashAlgorithm.MD5);
+                auth = new ServerAuthenticationDigestSimple(credential, realm, algorithm, qop, nonceLifetime : TimeSpan.FromSeconds(30));
+                //auth = new ServerAuthenticationBasicSimple(credential, realm);
+
             }
             else
             {
-                credential = new();
-                auth = null;
+                auth = new ServerAuthenticationNone();
             }
 
             RtspUtils.RegisterUri();
@@ -230,39 +234,37 @@ namespace RtspCameraExample
 
             // Check if the RTSP Message has valid authentication (validating against username,password,realm and nonce)
             // skip authentication for OPTIONS for VLC
-            if (auth != null && message is not RtspRequestOptions)
-            {
-                if (message.Headers.ContainsKey("Authorization"))
-                {
-                    // The Header contained Authorization
-                    // Check the message has the correct Authorization
-                    // If it does not have the correct Authorization then close the RTSP connection
-                    if (!auth.IsValid(message))
-                    {
-                        // Send a 401 Authentication Failed reply, then close the RTSP Socket
-                        RtspResponse authorization_response = message.CreateResponse();
-                        authorization_response.AddHeader("WWW-Authenticate: " + auth.GetServerResponse()); // 'Basic' or 'Digest'
-                        authorization_response.ReturnCode = 401;
-                        listener.SendMessage(authorization_response);
 
-                        lock (rtspConnectionList)
-                        {
-                            rtspConnectionList.RemoveAll(c => c.Listener == listener);
-                        }
-                        listener.Dispose();
-                        return;
+
+
+            if (message is not RtspRequestOptions)
+            {
+                var authResult = auth.Validate(message);
+                if(authResult == IServerAuthentication.ValidationResult.Invalid)
+                {
+                    // Send a 401 Authentication Failed reply, then close the RTSP Socket
+                    RtspResponse authorization_response = message.CreateResponse();
+                    authorization_response.ReturnCode = 401;
+                    listener.SendMessage(authorization_response);
+                    lock (rtspConnectionList)
+                    {
+                        rtspConnectionList.RemoveAll(c => c.Listener == listener);
                     }
+                    listener.Dispose();
+                    return;
                 }
-                else
+                else if (IServerAuthentication.NeedRetry(authResult))
                 {
                     // Send a 401 Authentication Failed with extra info in WWW-Authenticate
                     // to tell the Client if we are using Basic or Digest Authentication
                     RtspResponse authorization_response = message.CreateResponse();
-                    authorization_response.AddHeader("WWW-Authenticate: " + auth.GetServerResponse());
+                    auth.AddAuthenticateHeader(authorization_response, authResult);
                     authorization_response.ReturnCode = 401;
                     listener.SendMessage(authorization_response);
                     return;
                 }
+
+               
             }
 
             // Update the RTSP Keepalive Timeout
